@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--====================================================================-->
-<!--AIXM 5.1.1 - Event Schema 2.0.o-->
+<!--AIXM 5.1.1 - Event Schema 2.0.n-->
 <!--www.aixm.aero-->
-<!--Released:  December 2026-->
+<!--Released:  October 2026-->
 <!--====================================================================-->
 <!--
 		Copyright (c) 2026, EUROCONTROL & FAA
@@ -25,11 +25,12 @@ CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
     targetNamespace="http://www.aixm.aero/schema/5.1.1/event" version="5.1.1.n"
     xmlns="http://www.w3.org/2001/XMLSchema" xmlns:aixm="http://www.aixm.aero/schema/5.1.1"
     xmlns:event="http://www.aixm.aero/schema/5.1.1/event" xmlns:gml="http://www.opengis.net/gml/3.2"
-    xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:GNSS_52="http://www.aixm.aero/schema/5.1.1/extensions/GNSS">
-    <import namespace="http://www.opengis.net/gml/3.2" schemaLocation="http://schemas.opengis.net/gml/3.2.1/gml.xsd"/>
+    xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <import namespace="http://www.opengis.net/gml/3.2"
+        schemaLocation="http://schemas.opengis.net/gml/3.2.1/gml.xsd"/>
     <import namespace="http://www.aixm.aero/schema/5.1.1" schemaLocation="../../AIXM_Features.xsd"/>
-    <import namespace="http://www.w3.org/1999/xlink" schemaLocation="http://www.w3.org/1999/xlink.xsd"/>
-    <import namespace="http://www.aixm.aero/schema/5.1.1/extensions/GNSS" schemaLocation="../../extensions/GNSS/GNSS_Features.xsd"/>
+    <import namespace="http://www.w3.org/1999/xlink"
+        schemaLocation="http://www.w3.org/1999/xlink.xsd"/>
     <include schemaLocation="./Event_DataTypes.xsd"/>
     <element name="AerialRefuellingExtension"
         substitutionGroup="aixm:AbstractAerialRefuellingExtension"
@@ -2828,69 +2829,4 @@ Note: This class supports the coding of both the old and the new (Runway Conditi
     </complexType>
     <element abstract="true" name="AbstractSNOWTAMExtension"
         substitutionGroup="aixm:AbstractExtension" type="aixm:AbstractExtensionType"/>
-    <!-- Manually added GNSS extension features -->
-    <element name="GBASExtension" substitutionGroup="GNSS_52:AbstractGBASExtension" type="event:GBASExtensionType"/>
-    <complexType name="GBASExtensionType">
-        <complexContent>
-            <extension base="aixm:AbstractExtensionType">
-                <sequence>
-                    <group ref="event:GBASExtensionPropertyGroup"/>
-                </sequence>
-            </extension>
-        </complexContent>
-    </complexType>
-    <group name="GBASExtensionPropertyGroup">
-        <sequence>
-            <element maxOccurs="1" minOccurs="0" name="theEvent" nillable="true"
-                type="event:EventPropertyType"/>
-        </sequence>
-    </group>
-    <element name="GBASServiceExtension" substitutionGroup="GNSS_52:AbstractGBASServiceExtension" type="event:GBASServiceExtensionType"/>
-    <complexType name="GBASServiceExtensionType">
-        <complexContent>
-            <extension base="aixm:AbstractExtensionType">
-                <sequence>
-                    <group ref="event:GBASServiceExtensionPropertyGroup"/>
-                </sequence>
-            </extension>
-        </complexContent>
-    </complexType>
-    <group name="GBASServiceExtensionPropertyGroup">
-        <sequence>
-            <element maxOccurs="1" minOccurs="0" name="theEvent" nillable="true"
-                type="event:EventPropertyType"/>
-        </sequence>
-    </group>
-    <element name="SatelliteServiceExtension" substitutionGroup="GNSS_52:AbstractSatelliteServiceExtension" type="event:SatelliteServiceExtensionType"/>
-    <complexType name="SatelliteServiceExtensionType">
-        <complexContent>
-            <extension base="aixm:AbstractExtensionType">
-                <sequence>
-                    <group ref="event:SatelliteServiceExtensionPropertyGroup"/>
-                </sequence>
-            </extension>
-        </complexContent>
-    </complexType>
-    <group name="SatelliteServiceExtensionPropertyGroup">
-        <sequence>
-            <element maxOccurs="1" minOccurs="0" name="theEvent" nillable="true"
-                type="event:EventPropertyType"/>
-        </sequence>
-    </group>
-    <element name="SatelliteSystemExtension" substitutionGroup="GNSS_52:AbstractSatelliteSystemExtension" type="event:SatelliteSystemExtensionType"/>
-    <complexType name="SatelliteSystemExtensionType">
-        <complexContent>
-            <extension base="aixm:AbstractExtensionType">
-                <sequence>
-                    <group ref="event:SatelliteSystemExtensionPropertyGroup"/>
-                </sequence>
-            </extension>
-        </complexContent>
-    </complexType>
-    <group name="SatelliteSystemExtensionPropertyGroup">
-        <sequence>
-            <element maxOccurs="1" minOccurs="0" name="theEvent" nillable="true"
-                type="event:EventPropertyType"/>
-        </sequence>
-    </group>
 </schema>

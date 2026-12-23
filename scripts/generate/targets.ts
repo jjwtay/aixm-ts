@@ -47,8 +47,10 @@ export const TARGETS: readonly GenerateTarget[] = [
       },
       {
         // The revisions share the namespace. This one has all that the earlier ones have.
+        // Revision o adds only the GNSS extension, whose schemas state no terms, and
+        // aixm.aero does not let CI download them.
         namespace: "http://www.aixm.aero/schema/5.1.1/event",
-        location: "http://www.aixm.aero/schema/5.1.1/event/version_5.1.1-o/Event_Features.xsd",
+        location: "http://www.aixm.aero/schema/5.1.1/event/version_5.1.1-n/Event_Features.xsd",
       },
     ],
     kindNames: geometryKinds("http://www.aixm.aero/schema/5.1.1"),

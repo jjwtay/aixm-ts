@@ -12,11 +12,6 @@ import { vendoredSchemaPath } from "./vendored-schemas.ts";
 
 /** The SHA-256 of each downloaded schema, by its URL as a target or an import spells it. */
 export const DOWNLOADED_SCHEMAS: Readonly<Record<string, string>> = {
-  // The GNSS extension of AIXM 5.1.1, which Event imports. The files state no terms.
-  "http://www.aixm.aero/schema/5.1.1/extensions/GNSS/GNSS_DataTypes.xsd":
-    "c2d00e413c0561b76a6b77a69c7cd9b3218453fc7386b4c61371aeb36a8dc4f5",
-  "http://www.aixm.aero/schema/5.1.1/extensions/GNSS/GNSS_Features.xsd":
-    "bbab00494eff374dc65022ae8b0dba3cb6f90795b0539df8d75d82a9018041a2",
   // ISO 19139 metadata, which GML 3.2 imports. The files state no terms.
   "http://schemas.opengis.net/iso/19139/20070417/gco/basicTypes.xsd":
     "5ac7545eedc0ebea9ee2788197ffc54eb32797cfde015239f33400f8527ff7f4",

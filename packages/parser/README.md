@@ -33,7 +33,7 @@ find out. In particular:
 - **`nilReason`:** an element with `xsi:nil="true"` is read as `null`, without the
   `nilReason` that says why it has no value, such as `unknown` or `inapplicable`. AIXM
   uses it a lot. What is built from the result does not have it.
-- **What the schema does not have:** it is left out. Extensions other than Event and
-  GNSS are such content.
+- **What the schema does not have:** it is left out. Extensions other than Event,
+  such as GNSS, are such content.
 
 The `xsi:schemaLocation` of a document is left out without a report.

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--====================================================================-->
-<!--AIXM 5.1.1 - Event Schema 2.0.o-->
+<!--AIXM 5.1.1 - Event Schema 2.0.n-->
 <!--www.aixm.aero-->
-<!--Released:  December 2026-->
+<!--Released:  October 2026-->
 <!--====================================================================-->
 <!--
 		Copyright (c) 2026, EUROCONTROL & FAA
@@ -28,8 +28,7 @@ CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
     xmlns:aixm="http://www.aixm.aero/schema/5.1.1"
     xmlns:event="http://www.aixm.aero/schema/5.1.1/event"
     xmlns:gml="http://www.opengis.net/gml/3.2"
-    xmlns:xlink="http://www.w3.org/1999/xlink" 
-    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
     <import namespace="http://www.opengis.net/gml/3.2" schemaLocation="http://schemas.opengis.net/gml/3.2.1/gml.xsd"/>
     <import namespace="http://www.aixm.aero/schema/5.1.1" schemaLocation="../../AIXM_DataTypes.xsd"/>
     <simpleType name="CodeRunwayConditionBaseType">
