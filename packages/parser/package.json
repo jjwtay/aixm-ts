@@ -1,0 +1,52 @@
+{
+  "name": "@aixm-ts/parser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Parse and build AIXM as typed objects.",
+  "keywords": [
+    "aixm",
+    "aviation",
+    "builder",
+    "parser",
+    "typescript",
+    "xml"
+  ],
+  "homepage": "https://jjwtay.github.io/aixm-ts/packages/parser",
+  "bugs": "https://github.com/jjwtay/aixm-ts/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/aixm-ts.git",
+    "directory": "packages/parser"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@aixm-ts/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
+  },
+  "dependencies": {
+    "@aixm-ts/aixm511": "0.0.0",
+    "@xmlez/adapter": "^0.13.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
