@@ -41,6 +41,8 @@ const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
 1. AIXM 5.2, and the detection of the version.
 2. Helpers: features by UUID, links between them, and the time slice of a date.
 3. GeoJSON, and the first release.
+4. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
+   that draws them to a canvas.
 
 ## Development
 
