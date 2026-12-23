@@ -35,7 +35,7 @@ fails when the committed modules are out of date.
 
 The schemas in `schemas/<host>/<path>` are unmodified copies of the published
 files, laid out by their URL. To add a schema, save it at the path of its URL
-and add a target to `scripts/generate/targets.ts`.
+and add it to a target in `scripts/generate/targets.ts`.
 
 Only schemas whose terms allow a copy are in the repository. Those of ISO 19139
 and the W3C do not say that one may be kept. `npm run generate` and

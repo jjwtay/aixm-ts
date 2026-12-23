@@ -5,26 +5,42 @@ builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
 [gpx-ts](https://github.com/jjwtay/gpx-ts).
 
-This is a scaffold: the packages are empty, and nothing is on npm.
+Early work: `@aixm-ts/geojson` is still empty, and nothing is on npm.
 
 ## Packages
 
-| Package                                | What it is                                                 |
-| -------------------------------------- | ---------------------------------------------------------- |
-| [`@aixm-ts/parser`](packages/parser)   | Will parse AIXM into typed objects, and build it.          |
-| [`@aixm-ts/geojson`](packages/geojson) | Will convert AIXM to GeoJSON.                              |
-| [`@aixm-ts/aixm511`](packages/aixm511) | Will have the types of AIXM 5.1.1 and its Event extension. |
+| Package                                | What it is                                           |
+| -------------------------------------- | ---------------------------------------------------- |
+| [`@aixm-ts/parser`](packages/parser)   | Parses AIXM 5.1.1 into typed objects, and builds it. |
+| [`@aixm-ts/geojson`](packages/geojson) | Will convert AIXM to GeoJSON.                        |
+| [`@aixm-ts/aixm511`](packages/aixm511) | Types for AIXM 5.1.1 and its Event extension.        |
 
-The types and parsers will be generated from the AIXM schemas with
+The types and parsers are generated from the AIXM schemas with
 [xmlez](https://github.com/jjwtay/xmlez), and include the GML that AIXM extends.
 [gml-ts](https://github.com/jjwtay/gml-ts) will convert the geometries to GeoJSON.
 
+```ts
+import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+
+const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+  onReport: ({ path, message }) => console.warn(path, message),
+});
+for (const { AbstractAIXMFeature: feature } of message.hasMember) {
+  if (feature?.kind === "AirportHeliport") {
+    for (const { AirportHeliportTimeSlice: slice } of feature.timeSlice) {
+      console.log(slice.interpretation, slice.designator?.value, slice.name?.value);
+    }
+  }
+}
+const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
+```
+
 ## Plan
 
-1. AIXM 5.1.1, with Event: types and parser, tested with real files.
-2. AIXM 5.2, and the detection of the version.
-3. Helpers: features by UUID, links between them, and the time slice of a date.
-4. GeoJSON, and the first release.
+1. AIXM 5.2, and the detection of the version.
+2. Helpers: features by UUID, links between them, and the time slice of a date.
+3. GeoJSON, and the first release.
 
 ## Development
 
@@ -47,4 +63,10 @@ The conventions are in [AGENTS.md](AGENTS.md). Releases are versioned with
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). It covers the code of this repository, and not the files that others
+wrote, which keep their own terms:
+
+- the XML Schemas in `schemas/`, of EUROCONTROL and the FAA, and of the Open Geospatial
+  Consortium;
+- the AIXM files of EUROCONTROL and the FAA that the tests read, in
+  `packages/parser/tests/fixtures/`.

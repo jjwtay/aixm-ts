@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type GenerateTarget, selectTargets, targetFiles, TARGETS } from "../generate/targets.ts";
 
 function target(name: string): GenerateTarget {
-  return { name, packageName: `@aixm-ts/${name}`, schema: `http://a/${name}`, knownWarnings: [] };
+  return { name, packageName: `@aixm-ts/${name}`, schemas: [], kindNames: {}, knownWarnings: [] };
 }
 
 const targets = [target("a"), target("b")];
@@ -16,6 +16,10 @@ describe("selectTargets", () => {
 
   it("selects the named targets", () => {
     expect(selectTargets(["b"], targets).map(({ name }) => name)).toEqual(["b"]);
+  });
+
+  it("knows AIXM 5.1.1", () => {
+    expect(selectTargets(["aixm511"])).toHaveLength(1);
   });
 
   it("throws on a name that is not a target", () => {

@@ -5,6 +5,8 @@ import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { generateTypesFromXsd } from "@xmlez/xsd-codegen";
 
 import { DOWNLOADED_SCHEMAS, downloadedSchema, schemaCacheDir } from "./downloaded-schemas.ts";
+import { entrySchema } from "./entry-schema.ts";
+import { withoutReadAgain } from "./read-again.ts";
 import type { GenerateTarget } from "./targets.ts";
 import { vendoredSchemaLoader } from "./vendored-schemas.ts";
 import { checkWarnings } from "./warnings.ts";
@@ -22,10 +24,17 @@ function schemaLoader(root: string): (location: string) => Promise<string> {
 
 /** The types module of `target`. Throws when its schema has a warning that is not known. */
 export async function generateTypesModule(target: GenerateTarget, root: string): Promise<string> {
-  const { code, diagnostics } = await generateTypesFromXsd(target.schema, {
+  const entry = `${target.name}.xsd`;
+  const load = schemaLoader(root);
+  const locations: string[] = [];
+  const { code, diagnostics } = await generateTypesFromXsd(entry, {
     adapter: fastXmlParserAdapter,
-    load: schemaLoader(root),
+    kindNames: target.kindNames,
+    load: async (location) => {
+      locations.push(location);
+      return location === entry ? entrySchema(target.schemas) : load(location);
+    },
   });
-  checkWarnings(target.schema, diagnostics, target.knownWarnings);
+  checkWarnings(entry, withoutReadAgain(diagnostics, locations), target.knownWarnings);
   return code;
 }

@@ -18,7 +18,7 @@ hero:
 
 features:
   - title: Parse and build
-    details: Will read aeronautical data into typed objects, and write it back.
+    details: Reads AIXM 5.1.1 into typed objects, and writes it back.
     link: /packages/parser
     linkText: "@aixm-ts/parser"
   - title: GeoJSON
@@ -26,7 +26,7 @@ features:
     link: /packages/geojson
     linkText: "@aixm-ts/geojson"
   - title: AIXM 5.1.1
-    details: Will have the types of AIXM 5.1.1, with the events of digital NOTAMs.
+    details: Types for AIXM 5.1.1, with the events of digital NOTAMs.
     link: /packages/aixm511
     linkText: "@aixm-ts/aixm511"
 ---

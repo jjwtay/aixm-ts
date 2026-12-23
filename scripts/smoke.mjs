@@ -6,11 +6,14 @@
  * This is JavaScript, since the oldest Node.js of the packages runs no TypeScript.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import * as types511 from "@aixm-ts/aixm511";
 import * as geojson from "@aixm-ts/geojson";
 import * as parser from "@aixm-ts/parser";
+import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 
 const resolved = import.meta.resolve("@aixm-ts/parser");
 assert.match(resolved, /\/dist\/index\.js$/, `not the built package: ${resolved}`);
@@ -19,4 +22,12 @@ for (const module of [types511, parser, geojson]) {
   assert.equal(typeof module, "object");
 }
 
-console.log(`The built packages load in Node.js ${process.version}.`);
+const FIXTURE = "../packages/parser/tests/fixtures/donlon-2025/Donlon_Route.xml";
+const message = parseAIXMBasicMessage(
+  readFileSync(new URL(FIXTURE, import.meta.url), "utf8"),
+  adapter,
+);
+assert.ok(message.hasMember.length > 0);
+assert.deepEqual(parseAIXMBasicMessage(buildAIXMBasicMessage(message, adapter), adapter), message);
+
+console.log(`The built packages work in Node.js ${process.version}.`);
