@@ -81,6 +81,16 @@ Every feature, bug fix, or refactor **must** follow the **Red-Green-Refactor** c
 - **Immutability:** Prefer `readonly` properties, `as const`, and pure functions where practical.
 - **Dependency Hygiene:** Keep shared tooling (`oxlint`, `oxfmt`, TypeScript, test runner) in the root `package.json`, and do not add runtime dependencies to `packages/*/package.json` unless explicitly requested.
 
+## Posting to xmlez
+
+This project depends on [xmlez](https://github.com/jjwtay/xmlez) (`@xmlez/*`): the code generators and the XML adapters. Start everything that we post on its issue board, new issues as well as comments, with this line:
+
+```md
+**Posted on behalf of aixm-ts.**
+```
+
+xmlez and the projects that use it all post from the same GitHub account, so nothing else shows who is speaking.
+
 ## Documentation
 
 The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.github/workflows/docs.yml`. Its API reference is generated from the source, so keep the documentation in the code:
