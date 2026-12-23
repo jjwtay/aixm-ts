@@ -61,7 +61,7 @@ if (targets.length === 1 && only !== undefined) {
     console.error("Run `npm run generate` to update the generated modules.");
     process.exitCode = 1;
   }
-} else if (targets.length > 0) {
+} else {
   // First, so that no two processes download the same schema.
   await downloadSchemas(root);
   const succeeded = await Promise.all(targets.map(runInProcess));

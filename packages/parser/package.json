@@ -31,6 +31,11 @@
       "@aixm-ts/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./aixm511": {
+      "@aixm-ts/source": "./src/aixm511.ts",
+      "types": "./dist/aixm511.d.ts",
+      "import": "./dist/aixm511.js"
     }
   },
   "publishConfig": {

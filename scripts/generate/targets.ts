@@ -1,13 +1,17 @@
 /** What is generated: one types package and one parser module per AIXM version. */
 
+import type { ImportedSchema } from "./entry-schema.ts";
+
 /** An AIXM version to generate types and a parser for. */
 export interface GenerateTarget {
   /** The directory under `packages/`, and the name of the generated modules. */
   readonly name: string;
   /** The npm name of the types package. */
   readonly packageName: string;
-  /** The URL of the schema to generate from; it and its imports are read from `schemas/`, or downloaded. */
-  readonly schema: string;
+  /** The schemas to generate from, with all that they import. */
+  readonly schemas: readonly ImportedSchema[];
+  /** The `kind` of single elements, by `{namespace}name`; the others have their name. */
+  readonly kindNames: Readonly<Record<string, string>>;
   /** The warnings of the schema that are accepted; see `warnings.ts`. */
   readonly knownWarnings: readonly string[];
 }
@@ -18,8 +22,39 @@ export interface TargetFiles {
   readonly parser: string;
 }
 
-/** None yet. AIXM 5.1.1 is the first to come. */
-export const TARGETS: readonly GenerateTarget[] = [];
+/**
+ * `gml:GenericMetaData` holds any text and elements. Its text is kept, whatever the
+ * warning says, in `content`. GML 3.2 deprecates it.
+ */
+const GENERIC_META_DATA =
+  'complexType "GenericMetaDataType": mixed content in an extension is not supported; text between child elements is not modelled';
+
+/** Kinds for the geometries of AIXM that have the name of one of GML, which can be in their place. */
+function geometryKinds(namespace: string): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    ["Point", "Curve", "Surface"].map((name) => [`{${namespace}}${name}`, `aixm:${name}`]),
+  );
+}
+
+export const TARGETS: readonly GenerateTarget[] = [
+  {
+    name: "aixm511",
+    packageName: "@aixm-ts/aixm511",
+    schemas: [
+      {
+        namespace: "http://www.aixm.aero/schema/5.1.1/message",
+        location: "http://www.aixm.aero/schema/5.1.1/message/AIXM_BasicMessage.xsd",
+      },
+      {
+        // The revisions share the namespace. This one has all that the earlier ones have.
+        namespace: "http://www.aixm.aero/schema/5.1.1/event",
+        location: "http://www.aixm.aero/schema/5.1.1/event/version_5.1.1-o/Event_Features.xsd",
+      },
+    ],
+    kindNames: geometryKinds("http://www.aixm.aero/schema/5.1.1"),
+    knownWarnings: [GENERIC_META_DATA],
+  },
+];
 
 /** The targets called `names`, or all of them when there are none. Throws on a name no target has. */
 export function selectTargets(
