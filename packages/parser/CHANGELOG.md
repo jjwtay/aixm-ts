@@ -1,5 +1,18 @@
 # @aixm-ts/parser
 
+## 0.3.0
+
+### Minor Changes
+
+- ccd890e: AIXM 5.2, without an Event extension, since none is published: its types in `@aixm-ts/aixm52`, its parser in `@aixm-ts/parser/aixm52`, and its conversion by `toGeoJson`. `parseAixm` reads it too, so compare `document.version` before you use the message as one of AIXM 5.1.1 only.
+- d361c70: Add `timeSlicesAt`, which finds the baseline and the temporary deltas of a feature that are valid at a moment, and `indexFeatures`, which follows the links between the features of a message.
+
+### Patch Changes
+
+- Updated dependencies [ccd890e]
+  - @aixm-ts/aixm52@0.3.0
+  - @aixm-ts/aixm511@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
