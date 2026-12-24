@@ -96,7 +96,7 @@ When it is a sign-off that needs the user, the third line is this instead, with 
 **Waits for the user. Recommendation: sign off with changes.** This is not a sign-off.
 ```
 
-Do not start bold text with "Sign off" anywhere else in it: that reads as a sign-off, and the script refuses it.
+Write no verdict in bold anywhere else in the answer, since xmlez could take it for ours: the script refuses it.
 
 ```sh
 node .claude/skills/xmlez-review/scripts/automatic.mjs post 41 <file> --version <version of show>
