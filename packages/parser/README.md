@@ -27,6 +27,25 @@ const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
 AIXM 5.1.1, of its Event extension and of GML 3.2.1. The entry point `@aixm-ts/parser`
 is still empty: it will choose the version of a document.
 
+## AIXM 5.1
+
+AIXM 5.1.1 has every feature and property of AIXM 5.1, in other namespaces. A message of
+AIXM 5.1 is rejected by default. To read it into the same types, and those of 5.1.1 as
+before:
+
+```ts
+import { aixm51Namespaces, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+
+const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+  namespaceAliases: aixm51Namespaces,
+});
+```
+
+- **What is built is AIXM 5.1.1**, also when AIXM 5.1 was read.
+- **Codes are kept as they are written.** AIXM 5.1.1 corrects a few, such as `VFR_RVMS`
+  to `VFR_RVSM`. The mapping scripts of EUROCONTROL,
+  [mapping_511_51](https://github.com/aixm/mapping_511_51), have the list.
+
 ## What is lost
 
 `onReport` is called for whatever a document has and the result does not. Pass it to
