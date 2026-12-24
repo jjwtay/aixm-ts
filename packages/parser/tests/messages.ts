@@ -1,0 +1,51 @@
+/** Messages of AIXM 5.1.1 that are written for a test. */
+import { parseAIXMBasicMessage } from "../src/aixm511.js";
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+
+export interface SliceXml {
+  readonly interpretation?: string;
+  readonly sequence?: number;
+  readonly correction?: number;
+  /** The `validTime` element. */
+  readonly time: string;
+  readonly name: string;
+}
+
+export const period = (begin: string, end: string): string =>
+  `<gml:validTime><gml:TimePeriod gml:id="t">${begin}${end}</gml:TimePeriod></gml:validTime>`;
+export const from = (text: string): string => `<gml:beginPosition>${text}</gml:beginPosition>`;
+export const to = (text: string): string => `<gml:endPosition>${text}</gml:endPosition>`;
+export const OPEN = '<gml:endPosition indeterminatePosition="unknown"/>';
+
+const numberXml = (name: string, value: number | undefined): string =>
+  value === undefined ? "" : `<aixm:${name}>${value}</aixm:${name}>`;
+
+function sliceXml({ interpretation = "BASELINE", sequence, correction, time, name }: SliceXml) {
+  return `<aixm:timeSlice><aixm:AirportHeliportTimeSlice gml:id="${name}">${time}
+    <aixm:interpretation>${interpretation}</aixm:interpretation>
+    ${numberXml("sequenceNumber", sequence)}${numberXml("correctionNumber", correction)}
+    <aixm:name>${name}</aixm:name></aixm:AirportHeliportTimeSlice></aixm:timeSlice>`;
+}
+
+/** An airport whose `gml:id` is `uuid.` and its UUID, as is usual. */
+export function airportXml(uuid: string, ...slices: readonly SliceXml[]): string {
+  return `<aixm:AirportHeliport gml:id="uuid.${uuid}">
+    <gml:identifier codeSpace="urn:uuid:">${uuid}</gml:identifier>
+    ${slices.map(sliceXml).join("")}</aixm:AirportHeliport>`;
+}
+
+export function messageOf(...members: readonly string[]) {
+  return parseAIXMBasicMessage(
+    `<m:AIXMBasicMessage gml:id="m" xmlns:m="http://www.aixm.aero/schema/5.1.1/message"
+      xmlns:aixm="http://www.aixm.aero/schema/5.1.1" xmlns:gml="http://www.opengis.net/gml/3.2">
+      ${members.map((xml) => `<m:hasMember>${xml}</m:hasMember>`).join("")}</m:AIXMBasicMessage>`,
+    fastXmlParserAdapter,
+  );
+}
+
+/** The airports of a message. */
+export function airportsOf(message: ReturnType<typeof messageOf>) {
+  return message.hasMember.flatMap(({ AbstractAIXMFeature: feature }) =>
+    feature?.kind === "AirportHeliport" ? [feature] : [],
+  );
+}

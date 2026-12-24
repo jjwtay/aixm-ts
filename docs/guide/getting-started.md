@@ -34,4 +34,7 @@ const geojson = toGeoJson(document.message);
 
 See [`@aixm-ts/geojson`](/packages/geojson) for what the features have.
 
+To find the time slices that are valid at a moment, and to follow the links between
+features, see [time slices and links](/packages/parser#time-slices-and-links).
+
 See [what is lost](/packages/parser#what-is-lost) before you write a document that you read.

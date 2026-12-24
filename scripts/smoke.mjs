@@ -35,6 +35,10 @@ assert.deepEqual(parseAIXMBasicMessage(buildAIXMBasicMessage(message, adapter), 
 const OLD = "../packages/parser/tests/fixtures/donlon-5.1/Donlon_excerpt.xml";
 const old = readFileSync(new URL(OLD, import.meta.url), "utf8");
 assert.equal(parser.detectAixmVersion(old, adapter), "5.1");
+const { hasMember } = parser.parseAixm(old, adapter).message;
+const feature = hasMember.at(-1).AbstractAIXMFeature;
+assert.deepEqual(parser.indexFeatures({ hasMember }).find(feature.identifier.value), [feature]);
+assert.ok(parser.timeSlicesAt(feature, new Date()).baseline);
 const rebuilt = parser.buildAixm(parser.parseAixm(old, adapter), adapter);
 assert.equal(parser.detectAixmVersion(rebuilt, adapter), "5.1.1");
 
