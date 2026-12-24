@@ -1,5 +1,13 @@
 # @aixm-ts/geojson
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [725c0eb]
+- Updated dependencies [19cc9a8]
+  - @aixm-ts/parser@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
