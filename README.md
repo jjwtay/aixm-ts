@@ -5,19 +5,19 @@ builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
 [gpx-ts](https://github.com/jjwtay/gpx-ts).
 
-Early work: `@aixm-ts/geojson` is still empty, and nothing is on npm.
+Early work: nothing is on npm yet.
 
 ## Packages
 
 | Package                                | What it is                                           |
 | -------------------------------------- | ---------------------------------------------------- |
 | [`@aixm-ts/parser`](packages/parser)   | Parses AIXM 5.1.1 into typed objects, and builds it. |
-| [`@aixm-ts/geojson`](packages/geojson) | Will convert AIXM to GeoJSON.                        |
+| [`@aixm-ts/geojson`](packages/geojson) | Converts AIXM 5.1.1 to GeoJSON.                      |
 | [`@aixm-ts/aixm511`](packages/aixm511) | Types for AIXM 5.1.1 and its Event extension.        |
 
 The types and parsers are generated from the AIXM schemas with
 [xmlez](https://github.com/jjwtay/xmlez), and include the GML that AIXM extends.
-[gml-ts](https://github.com/jjwtay/gml-ts) will convert the geometries to GeoJSON.
+[gml-ts](https://github.com/jjwtay/gml-ts) converts the geometries to GeoJSON.
 
 ```ts
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
@@ -36,11 +36,19 @@ for (const { AbstractAIXMFeature: feature } of message.hasMember) {
 const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
 ```
 
+To GeoJSON, with a feature for each geometry:
+
+```ts
+import { toGeoJson } from "@aixm-ts/geojson";
+
+const geojson = toGeoJson(message);
+```
+
 ## Plan
 
 1. AIXM 5.2, and the detection of the version.
 2. Helpers: features by UUID, links between them, and the time slice of a date.
-3. GeoJSON, and the first release.
+3. The first release.
 4. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
    that draws them to a canvas.
 

@@ -20,4 +20,14 @@ for (const { AbstractAIXMFeature: feature } of message.hasMember) {
 const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
 ```
 
+To GeoJSON, with a feature for each geometry:
+
+```ts
+import { toGeoJson } from "@aixm-ts/geojson";
+
+const geojson = toGeoJson(message);
+```
+
+See [`@aixm-ts/geojson`](/packages/geojson) for what the features have.
+
 See [what is lost](/packages/parser#what-is-lost) before you write a document that you read.

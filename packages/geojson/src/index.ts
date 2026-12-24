@@ -1,3 +1,12 @@
 /**
- * Public API entry point for @aixm-ts/geojson. Re-exports only; there are none yet.
+ * Public API entry point for @aixm-ts/geojson. Re-exports only.
  */
+export { CoordinatesError } from "@gml-ts/parser";
+export { toGeoJson } from "./internal/to-geojson.js";
+export type {
+  AixmFeature,
+  AixmMessage,
+  AixmProperties,
+  ToGeoJsonOptions,
+  ToGeoJsonReport,
+} from "./types.js";
