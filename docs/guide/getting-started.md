@@ -4,23 +4,24 @@
 npm install @aixm-ts/parser @aixm-ts/geojson @xmlez/adapter-fast-xml-parser
 ```
 
-AIXM 5.1.1 is read and written like this:
+AIXM is read and written like this. The version is found out: AIXM 5.1.1 and 5.1 are read,
+both into the types of 5.1.1, and 5.1.1 is written.
 
 ```ts
-import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { buildAixm, parseAixm } from "@aixm-ts/parser";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 
-const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+const document = parseAixm(xml, fastXmlParserAdapter, {
   onReport: ({ path, message }) => console.warn(path, message),
 });
-for (const { AbstractAIXMFeature: feature } of message.hasMember) {
+for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
   if (feature?.kind === "AirportHeliport") {
     for (const { AirportHeliportTimeSlice: slice } of feature.timeSlice) {
       console.log(slice.interpretation, slice.designator?.value, slice.name?.value);
     }
   }
 }
-const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
+const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
 To GeoJSON, with a feature for each geometry:
@@ -28,7 +29,7 @@ To GeoJSON, with a feature for each geometry:
 ```ts
 import { toGeoJson } from "@aixm-ts/geojson";
 
-const geojson = toGeoJson(message);
+const geojson = toGeoJson(document.message);
 ```
 
 See [`@aixm-ts/geojson`](/packages/geojson) for what the features have.

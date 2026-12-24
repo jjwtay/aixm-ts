@@ -7,31 +7,46 @@ npm install @aixm-ts/parser @xmlez/adapter-fast-xml-parser
 ```
 
 ```ts
-import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { buildAixm, parseAixm } from "@aixm-ts/parser";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 
-const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+const document = parseAixm(xml, fastXmlParserAdapter, {
   onReport: ({ path, message }) => console.warn(path, message),
 });
-for (const { AbstractAIXMFeature: feature } of message.hasMember) {
+for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
   if (feature?.kind === "AirportHeliport") {
     for (const { AirportHeliportTimeSlice: slice } of feature.timeSlice) {
       console.log(slice.interpretation, slice.designator?.value, slice.name?.value);
     }
   }
 }
+const again = buildAixm(document, fastXmlParserAdapter);
+```
+
+`parseAixm` reads an `<AIXMBasicMessage>` of AIXM 5.1.1 or 5.1, and rejects anything else.
+`document.version` is the version of the types. It is always `"5.1.1"` for now: compare it,
+and your code is ready for AIXM 5.2. `detectAixmVersion(xml, adapter)` tells what the
+document itself is.
+
+## One version only
+
+`@aixm-ts/parser/aixm511` has a parse and a build function for each global element of
+AIXM 5.1.1, of its Event extension and of GML 3.2.1. Use it for something else than a
+message, such as a single feature, or to keep the versions that `parseAixm` will read
+later out of a bundle:
+
+```ts
+import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+
+const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter);
 const again = buildAIXMBasicMessage(message, fastXmlParserAdapter);
 ```
 
-`@aixm-ts/parser/aixm511` has a parse and a build function for each global element of
-AIXM 5.1.1, of its Event extension and of GML 3.2.1. The entry point `@aixm-ts/parser`
-is still empty: it will choose the version of a document.
-
 ## AIXM 5.1
 
-AIXM 5.1.1 has every feature and property of AIXM 5.1, in other namespaces. A message of
-AIXM 5.1 is rejected by default. To read it into the same types, and those of 5.1.1 as
-before:
+AIXM 5.1.1 has every feature and property of AIXM 5.1, in other namespaces. `parseAixm`
+reads both into the same types. The functions of `@aixm-ts/parser/aixm511` reject AIXM 5.1
+by default, and read it with this option:
 
 ```ts
 import { aixm51Namespaces, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
@@ -76,7 +91,7 @@ if (feature?.kind === "event51:Event") {
 an error by default. To leave out only the extension and read the rest:
 
 ```ts
-const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+const document = parseAixm(xml, fastXmlParserAdapter, {
   errors: "report",
   onReport: ({ path, message }) => console.warn(path, message),
 });
