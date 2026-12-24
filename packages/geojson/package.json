@@ -1,6 +1,6 @@
 {
   "name": "@aixm-ts/geojson",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Converts AIXM documents of @aixm-ts/parser to GeoJSON.",
   "keywords": [
     "aixm",
@@ -46,7 +46,7 @@
     "@types/geojson": "^7946.0.16"
   },
   "peerDependencies": {
-    "@aixm-ts/parser": "^0.1.0"
+    "@aixm-ts/parser": "^0.2.0"
   },
   "engines": {
     "node": ">=20"

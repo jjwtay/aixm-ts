@@ -5,6 +5,9 @@ builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
 [gpx-ts](https://github.com/jjwtay/gpx-ts).
 
+**[Documentation](https://jjwtay.github.io/aixm-ts/)**: [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
+[API reference](https://jjwtay.github.io/aixm-ts/api/).
+
 Early work: the API can still change before version 1.0.
 
 ## Packages

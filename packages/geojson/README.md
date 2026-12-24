@@ -3,6 +3,9 @@
 Converts messages of [`@aixm-ts/parser`](../parser), a peer dependency, to GeoJSON, with
 [`@gml-ts/geojson`](https://github.com/jjwtay/gml-ts) for the geometries. AIXM 5.1.1 only.
 
+**Documentation:** [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
+[API reference](https://jjwtay.github.io/aixm-ts/api/geojson).
+
 ```sh
 npm install @aixm-ts/geojson @aixm-ts/parser @xmlez/adapter-fast-xml-parser
 ```

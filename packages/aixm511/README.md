@@ -4,6 +4,9 @@ TypeScript types for AIXM 5.1.1, generated from its schemas, with the Event exte
 that digital NOTAMs use. Types only: there is no runtime code. To parse and build AIXM
 with them, use [`@aixm-ts/parser`](../parser).
 
+**Documentation:** [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
+[API reference](https://jjwtay.github.io/aixm-ts/api/aixm511).
+
 ```sh
 npm install @aixm-ts/aixm511
 ```

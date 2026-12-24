@@ -2,6 +2,9 @@
 
 Parses AIXM into the types of [`@aixm-ts/aixm511`](../aixm511), and builds it.
 
+**Documentation:** [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
+[API reference](https://jjwtay.github.io/aixm-ts/api/parser).
+
 ```sh
 npm install @aixm-ts/parser @xmlez/adapter-fast-xml-parser
 ```
