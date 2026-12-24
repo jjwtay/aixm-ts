@@ -1,5 +1,17 @@
 # @aixm-ts/geojson
 
+## 0.3.0
+
+### Minor Changes
+
+- ccd890e: AIXM 5.2, without an Event extension, since none is published: its types in `@aixm-ts/aixm52`, its parser in `@aixm-ts/parser/aixm52`, and its conversion by `toGeoJson`. `parseAixm` reads it too, so compare `document.version` before you use the message as one of AIXM 5.1.1 only.
+
+### Patch Changes
+
+- Updated dependencies [ccd890e]
+- Updated dependencies [d361c70]
+  - @aixm-ts/parser@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes
