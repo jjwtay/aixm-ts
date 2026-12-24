@@ -11,6 +11,9 @@
   "references": [
     {
       "path": "../aixm511/tsconfig.build.json"
+    },
+    {
+      "path": "../aixm52/tsconfig.build.json"
     }
   ]
 }

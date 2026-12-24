@@ -1,6 +1,7 @@
 import type { XmlAdapter, XmlWriteOptions } from "@xmlez/adapter";
 
 import { buildAIXMBasicMessage } from "../generated/aixm511.xml.js";
+import { buildAIXMBasicMessage as buildAIXMBasicMessage52 } from "../generated/aixm52.xml.js";
 import type { AixmDocument } from "../types.js";
 
 /**
@@ -22,5 +23,7 @@ export function buildAixm(
   adapter: XmlAdapter,
   options: XmlWriteOptions = {},
 ): string {
-  return buildAIXMBasicMessage(document.message, adapter, options);
+  return document.version === "5.2"
+    ? buildAIXMBasicMessage52(document.message, adapter, options)
+    : buildAIXMBasicMessage(document.message, adapter, options);
 }

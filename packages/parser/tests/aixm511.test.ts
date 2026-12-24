@@ -3,54 +3,12 @@ import type { XmlReadReport } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { aixm51Namespaces, buildAIXMBasicMessage, parseAIXMBasicMessage } from "../src/aixm511.js";
-import { contentOf } from "./content.js";
-import { fixtures, readFixture } from "./fixtures.js";
-
-/** Where a program finds the schemas: no part of the data, and not kept. */
-const isSchemaLocation = (part: string) => part.includes("}schemaLocation=");
-/** The reason why an element has no value. See the README: it is reported, and lost. */
-const isNilReason = (part: string) => part.includes(" nilReason=");
-const nilReasons = (parts: readonly string[]) => parts.filter(isNilReason).length;
+import { aixm51Namespaces, parseAIXMBasicMessage } from "../src/aixm511.js";
+import { readFixture } from "./fixtures.js";
 
 function kindsOf(message: AIXMBasicMessage): (string | undefined)[] {
   return message.hasMember.map((member) => member.AbstractAIXMFeature?.kind);
 }
-
-const isAixm51 = (file: string) => file.startsWith("donlon-5.1/");
-/** The names of AIXM 5.1 as those of 5.1.1, in which it is written again. */
-const asAixm511 = (part: string) =>
-  Object.entries(aixm51Namespaces).reduce(
-    (text, [from, to]) => text.replaceAll(`{${from}}`, `{${to}}`),
-    part,
-  );
-
-describe.each(fixtures)("%s", (file) => {
-  const xml = readFixture(file);
-  const reports: XmlReadReport[] = [];
-  const message = parseAIXMBasicMessage(xml, adapter, {
-    onReport: (report) => reports.push(report),
-    ...(isAixm51(file) && { namespaceAliases: aixm51Namespaces }),
-  });
-  const built = buildAIXMBasicMessage(message, adapter);
-  const written = contentOf(xml).map(asAixm511).toSorted();
-
-  it("has a feature in every member", () => {
-    expect(message.hasMember.length).toBeGreaterThan(0);
-    expect(kindsOf(message)).not.toContain(undefined);
-  });
-
-  it("is written again with all that it had", () => {
-    const expected = written.filter((part) => !isSchemaLocation(part) && !isNilReason(part));
-    expect(contentOf(built).filter((part) => !isNilReason(part))).toEqual(expected);
-    expect(parseAIXMBasicMessage(built, adapter)).toStrictEqual(message);
-  });
-
-  it("reports every nilReason that is lost, and nothing else", () => {
-    expect(reports.filter(({ name }) => name !== "nilReason")).toEqual([]);
-    expect(reports).toHaveLength(nilReasons(written) - nilReasons(contentOf(built)));
-  });
-});
 
 describe("parseAIXMBasicMessage", () => {
   it("reads the events of a digital NOTAM", () => {

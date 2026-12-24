@@ -4,18 +4,19 @@ import { readFileSync } from "node:fs";
 import { parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 
-import type { AixmMessage } from "../src/index.js";
+/** A message of AIXM 5.1.1. */
+type Message = ReturnType<typeof parseAIXMBasicMessage>;
 
 export const URN_4326 = "urn:ogc:def:crs:EPSG::4326";
 
 export const FIXTURES = new URL("../../parser/tests/fixtures/", import.meta.url);
 
-export function readMessage(file: string): AixmMessage {
+export function readMessage(file: string): Message {
   return parseAIXMBasicMessage(readFileSync(new URL(file, FIXTURES), "utf8"), fastXmlParserAdapter);
 }
 
 /** A message with `members`, each the XML in a `hasMember`. */
-export function messageOf(...members: readonly string[]): AixmMessage {
+export function messageOf(...members: readonly string[]): Message {
   const xml = `<m:AIXMBasicMessage gml:id="m"
     xmlns:m="http://www.aixm.aero/schema/5.1.1/message" xmlns:aixm="http://www.aixm.aero/schema/5.1.1"
     xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink"

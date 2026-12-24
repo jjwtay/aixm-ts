@@ -36,6 +36,11 @@
       "@aixm-ts/source": "./src/aixm511.ts",
       "types": "./dist/aixm511.d.ts",
       "import": "./dist/aixm511.js"
+    },
+    "./aixm52": {
+      "@aixm-ts/source": "./src/aixm52.ts",
+      "types": "./dist/aixm52.d.ts",
+      "import": "./dist/aixm52.js"
     }
   },
   "publishConfig": {
@@ -49,6 +54,7 @@
   },
   "dependencies": {
     "@aixm-ts/aixm511": "0.2.0",
+    "@aixm-ts/aixm52": "0.2.0",
     "@xmlez/adapter": "^0.13.0"
   },
   "engines": {

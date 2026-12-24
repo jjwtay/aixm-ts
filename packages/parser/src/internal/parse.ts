@@ -1,6 +1,7 @@
 import { type XmlAdapter, XmlDataError, type XmlReadOptions } from "@xmlez/adapter";
 
 import { parseAIXMBasicMessage } from "../generated/aixm511.xml.js";
+import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "../generated/aixm52.xml.js";
 import type { AixmDocument } from "../types.js";
 import { aixm51Namespaces } from "./aixm51-namespaces.js";
 import { rootName, versionOf } from "./version.js";
@@ -12,12 +13,12 @@ function withAixm51(aliases: XmlReadOptions["namespaceAliases"] = {}): Record<st
 }
 
 /**
- * Parses an AIXM message, an `<AIXMBasicMessage>`, as the version it is. AIXM 5.1.1
- * and 5.1 are read, both into the types of 5.1.1, which has all of 5.1.
+ * Parses an AIXM message, an `<AIXMBasicMessage>`, as the version it is. AIXM 5.2
+ * is read into its own types. AIXM 5.1.1 and 5.1 are both read into those of
+ * 5.1.1, which has all of 5.1.
  *
  * When the version is known beforehand, `parseAIXMBasicMessage` of
- * `@aixm-ts/parser/aixm511` reads it without the code for the versions that are
- * added to this function later.
+ * `@aixm-ts/parser/aixm511` or `/aixm52` reads it without the code for the other.
  *
  * @param xml - The document.
  * @param adapter - Parses the XML, such as `fastXmlParserAdapter` from `@xmlez/adapter-fast-xml-parser`.
@@ -46,16 +47,20 @@ export function parseAixm(
 ): AixmDocument {
   const document = adapter.parse(xml);
   const root = rootName(document, options.namespaceAliases);
-  if (versionOf(root) === undefined) {
+  const version = versionOf(root);
+  if (version === undefined) {
     throw new XmlDataError(
       "/",
-      `expected an <AIXMBasicMessage> of AIXM 5.1 or 5.1.1, got <${root}>`,
+      `expected an <AIXMBasicMessage> of AIXM 5.1, 5.1.1 or 5.2, got <${root}>`,
     );
   }
   const parsed: XmlAdapter = {
     parse: () => document,
     serialize: (value) => adapter.serialize(value),
   };
+  if (version === "5.2") {
+    return { version, message: parseAIXMBasicMessage52(xml, parsed, options) };
+  }
   const namespaceAliases = withAixm51(options.namespaceAliases);
   return {
     version: "5.1.1",

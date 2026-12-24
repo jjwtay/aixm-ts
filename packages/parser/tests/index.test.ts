@@ -1,9 +1,11 @@
 import type { AIXMBasicMessage } from "@aixm-ts/aixm511";
+import type { AIXMBasicMessage as AIXMBasicMessage52 } from "@aixm-ts/aixm52";
 import { type XmlAdapter, XmlDataError, XmlParseError, type XmlReadReport } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { aixm51Namespaces, buildAIXMBasicMessage, parseAIXMBasicMessage } from "../src/aixm511.js";
+import * as aixm52 from "../src/aixm52.js";
 import {
   type AixmDocument,
   type AixmVersion,
@@ -15,7 +17,8 @@ import { readFixture } from "./fixtures.js";
 
 const xml51 = readFixture("donlon-5.1/Donlon_excerpt.xml");
 const xml511 = readFixture("donlon-2025/Donlon_EADH_AirportHeliport.xml");
-const xml52 = xml511.replaceAll("schema/5.1.1", "schema/5.2");
+const xml52 = readFixture("mapping-5.2/AIXM-586_SupportPCR_5.2_input.xml");
+const xml53 = xml511.replaceAll("schema/5.1.1", "schema/5.3");
 const MESSAGE_511 = "http://www.aixm.aero/schema/5.1.1/message";
 const MESSAGE_51 = "http://www.aixm.aero/schema/5.1/message";
 
@@ -23,6 +26,7 @@ describe("detectAixmVersion", () => {
   it("tells the version by the namespace of the message", () => {
     expect(detectAixmVersion(xml51, adapter)).toBe("5.1");
     expect(detectAixmVersion(xml511, adapter)).toBe("5.1.1");
+    expect(detectAixmVersion(xml52, adapter)).toBe("5.2");
     expectTypeOf(detectAixmVersion).returns.toEqualTypeOf<AixmVersion | undefined>();
   });
 
@@ -31,7 +35,7 @@ describe("detectAixmVersion", () => {
   });
 
   it.each([
-    ["a version that is not supported", xml52],
+    ["a version that is not supported", xml53],
     ["another root in the namespace", `<Other xmlns="${MESSAGE_511}"/>`],
     ["another document", "<kml/>"],
     ["a prefix without a declaration", "<message:AIXMBasicMessage/>"],
@@ -62,6 +66,33 @@ describe("parseAixm", () => {
       version: "5.1.1",
       message: parseAIXMBasicMessage(xml51, adapter, { namespaceAliases: aixm51Namespaces }),
     });
+  });
+
+  it("reads AIXM 5.2 into its own types", () => {
+    const document = parseAixm(xml52, adapter);
+    expect(document).toStrictEqual({
+      version: "5.2",
+      message: aixm52.parseAIXMBasicMessage(xml52, adapter),
+    });
+    if (document.version === "5.2") {
+      expectTypeOf(document.message).toEqualTypeOf<AIXMBasicMessage52>();
+    }
+  });
+
+  it("types what the versions have in common without a comparison of the version", () => {
+    const designators = parseAixm(xml511, adapter).message.hasMember.flatMap(
+      ({ AbstractAIXMFeature: feature }) => {
+        if (feature?.kind !== "AirportHeliport") {
+          return [];
+        }
+        const found: (string | undefined)[] = [];
+        for (const { AirportHeliportTimeSlice: slice } of feature.timeSlice) {
+          found.push(slice.designator?.value);
+        }
+        return found;
+      },
+    );
+    expect(designators).toEqual(["EADH"]);
   });
 
   it("parses the XML once", () => {
@@ -98,10 +129,10 @@ describe("parseAixm", () => {
   });
 
   it("rejects what it cannot read, with the name of the root", () => {
-    expect(() => parseAixm(xml52, adapter)).toThrow(XmlDataError);
-    expect(() => parseAixm(xml52, adapter)).toThrow(
-      "/: expected an <AIXMBasicMessage> of AIXM 5.1 or 5.1.1, " +
-        "got <{http://www.aixm.aero/schema/5.2/message}AIXMBasicMessage>",
+    expect(() => parseAixm(xml53, adapter)).toThrow(XmlDataError);
+    expect(() => parseAixm(xml53, adapter)).toThrow(
+      "/: expected an <AIXMBasicMessage> of AIXM 5.1, 5.1.1 or 5.2, " +
+        "got <{http://www.aixm.aero/schema/5.3/message}AIXMBasicMessage>",
     );
     expect(() => parseAixm("<kml/>", adapter)).toThrow(/got <kml>/);
   });
@@ -109,8 +140,17 @@ describe("parseAixm", () => {
 
 describe("buildAixm", () => {
   it("writes the message as buildAIXMBasicMessage does", () => {
-    const document = parseAixm(xml511, adapter);
-    expect(buildAixm(document, adapter)).toBe(buildAIXMBasicMessage(document.message, adapter));
+    const message = parseAIXMBasicMessage(xml511, adapter);
+    expect(buildAixm({ version: "5.1.1", message }, adapter)).toBe(
+      buildAIXMBasicMessage(message, adapter),
+    );
+  });
+
+  it("writes AIXM 5.2", () => {
+    const document = parseAixm(xml52, adapter);
+    const xml = buildAixm(document, adapter);
+    expect(detectAixmVersion(xml, adapter)).toBe("5.2");
+    expect(parseAixm(xml, adapter)).toStrictEqual(document);
   });
 
   it("writes AIXM 5.1.1 also when AIXM 5.1 was read", () => {
@@ -121,10 +161,10 @@ describe("buildAixm", () => {
   });
 
   it("passes the options on", () => {
-    const document = parseAixm(xml511, adapter);
+    const message = parseAIXMBasicMessage(xml511, adapter);
     const options = { prefixes: { [MESSAGE_511]: "m" } };
-    expect(buildAixm(document, adapter, options)).toBe(
-      buildAIXMBasicMessage(document.message, adapter, options),
+    expect(buildAixm({ version: "5.1.1", message }, adapter, options)).toBe(
+      buildAIXMBasicMessage(message, adapter, options),
     );
   });
 });

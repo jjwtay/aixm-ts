@@ -1,9 +1,12 @@
 /** Public types of @aixm-ts/geojson. */
-import type { parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import type { AixmDocument } from "@aixm-ts/parser";
 import type { CoordinatesError } from "@gml-ts/parser";
 
-/** A message that {@link toGeoJson} converts, as `parseAIXMBasicMessage` of `@aixm-ts/parser/aixm511` returns it. */
-export type AixmMessage = ReturnType<typeof parseAIXMBasicMessage>;
+/**
+ * A message that {@link toGeoJson} converts, of any version that `@aixm-ts/parser`
+ * reads: the `message` that its `parseAixm` returns.
+ */
+export type AixmMessage = AixmDocument["message"];
 
 /** A feature of a message, such as an `AirportHeliport`. Compare `kind` to tell which. */
 export type AixmFeature = NonNullable<AixmMessage["hasMember"][number]["AbstractAIXMFeature"]>;

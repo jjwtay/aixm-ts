@@ -64,6 +64,20 @@ export const TARGETS: readonly GenerateTarget[] = [
     kindPrefixes: { "http://www.aixm.aero/schema/5.1/event": "event51" },
     knownWarnings: [GENERIC_META_DATA],
   },
+  {
+    // Without Event: EUROCONTROL has published none for AIXM 5.2.
+    name: "aixm52",
+    packageName: "@aixm-ts/aixm52",
+    schemas: [
+      {
+        namespace: "http://www.aixm.aero/schema/5.2/message",
+        location: "http://www.aixm.aero/schema/5.2/5.2.0/message/AIXM_BasicMessage.xsd",
+      },
+    ],
+    kindNames: geometryKinds("http://www.aixm.aero/schema/5.2"),
+    kindPrefixes: {},
+    knownWarnings: [GENERIC_META_DATA],
+  },
 ];
 
 /** The targets called `names`, or all of them when there are none. Throws on a name no target has. */

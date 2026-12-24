@@ -5,10 +5,9 @@
 This repository houses the `@aixm-ts` packages: TypeScript types generated from the AIXM XML Schemas, one package per supported AIXM version, and packages built on them. Every package lives under `packages/*`.
 
 - **`@aixm-ts/aixm511`** (`packages/aixm511`): types for AIXM 5.1.1 with its Event extension. Types only.
+- **`@aixm-ts/aixm52`** (`packages/aixm52`): types for AIXM 5.2, for which no Event extension is published. Types only.
 - **`@aixm-ts/parser`** (`packages/parser`): parses and builds AIXM. The main entry point finds out the version, and each version has an entry point of its own.
 - **`@aixm-ts/geojson`** (`packages/geojson`): converts documents of `@aixm-ts/parser`, which is a peer dependency, to GeoJSON.
-
-AIXM 5.1.1 comes first, then 5.2.
 
 ## Design
 
@@ -33,6 +32,7 @@ AIXM 5.1.1 comes first, then 5.2.
 ```text
 ├── packages/
 │   ├── aixm511/              # Types: AIXM 5.1.1 with Event
+│   ├── aixm52/               # Types: AIXM 5.2
 │   ├── geojson/              # AIXM to GeoJSON
 │   └── parser/               # Parser and builder for all versions
 │       ├── src/

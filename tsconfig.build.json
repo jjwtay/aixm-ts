@@ -5,6 +5,9 @@
       "path": "packages/aixm511/tsconfig.build.json"
     },
     {
+      "path": "packages/aixm52/tsconfig.build.json"
+    },
+    {
       "path": "packages/parser/tsconfig.build.json"
     },
     {
