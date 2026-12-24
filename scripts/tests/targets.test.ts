@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { type GenerateTarget, selectTargets, targetFiles, TARGETS } from "../generate/targets.ts";
 
 function target(name: string): GenerateTarget {
-  return { name, packageName: `@aixm-ts/${name}`, schemas: [], kindNames: {}, knownWarnings: [] };
+  return {
+    name,
+    packageName: `@aixm-ts/${name}`,
+    schemas: [],
+    kindNames: {},
+    kindPrefixes: {},
+    knownWarnings: [],
+  };
 }
 
 const targets = [target("a"), target("b")];

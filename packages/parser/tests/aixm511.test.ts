@@ -57,6 +57,45 @@ describe("parseAIXMBasicMessage", () => {
     }
   });
 
+  it("reads the events of version 1 of Event, with what version 2 does not have", () => {
+    const message = parseAIXMBasicMessage(readFixture("donlon-2018/DN_SAA.NEW_SAR.xml"), adapter);
+    const features = message.hasMember.map((member) => member.AbstractAIXMFeature);
+    const event = features.find((feature) => feature?.kind === "event51:Event");
+    const airspace = features.find((feature) => feature?.kind === "Airspace");
+    const slice = event?.timeSlice[0]?.EventTimeSlice;
+    expect(slice?.encoding?.value).toBe("DIGITAL");
+    expect(slice?.textNOTAM?.[0]?.NOTAM.affectedFIR?.value).toBe("EAAD");
+    const [extension] = airspace?.timeSlice[0]?.AirspaceTimeSlice.extension ?? [];
+    expect(extension?.AbstractAirspaceExtension.kind).toBe("event51:AirspaceExtension");
+  });
+
+  describe("with an extension that is not known", () => {
+    const xml = readFixture("donlon-2018/DN_SAA.NEW_SAR.xml").replaceAll(
+      "http://www.aixm.aero/schema/5.1/event",
+      "urn:vendor",
+    );
+
+    it("rejects the message by default", () => {
+      expect(() => parseAIXMBasicMessage(xml, adapter)).toThrow(/extension\[0\]/);
+    });
+
+    it("leaves out the extension only, and tells it, with errors: report", () => {
+      const reports: XmlReadReport[] = [];
+      const message = parseAIXMBasicMessage(xml, adapter, {
+        errors: "report",
+        onReport: (report) => reports.push(report),
+      });
+      const [slice] = message.hasMember.flatMap(({ AbstractAIXMFeature: feature }) =>
+        feature?.kind === "Airspace" ? feature.timeSlice : [],
+      );
+      expect(slice?.AirspaceTimeSlice.type?.value).toBe("R");
+      expect(slice?.AirspaceTimeSlice.extension).toBeUndefined();
+      expect(reports.map(({ path }) => path)).toContainEqual(
+        expect.stringMatching(/AirspaceTimeSlice\/extension\[0\]$/),
+      );
+    });
+  });
+
   it("types the properties of a feature by its kind", () => {
     const message = parseAIXMBasicMessage(
       readFixture("donlon-2025/Donlon_EADH_AirportHeliport.xml"),

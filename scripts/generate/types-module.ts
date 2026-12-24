@@ -30,6 +30,7 @@ export async function generateTypesModule(target: GenerateTarget, root: string):
   const { code, diagnostics } = await generateTypesFromXsd(entry, {
     adapter: fastXmlParserAdapter,
     kindNames: target.kindNames,
+    kindPrefixes: target.kindPrefixes,
     load: async (location) => {
       locations.push(location);
       return location === entry ? entrySchema(target.schemas) : load(location);
