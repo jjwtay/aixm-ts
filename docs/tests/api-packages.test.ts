@@ -16,6 +16,7 @@ describe("API_PACKAGES", () => {
       "@aixm-ts/parser",
       "@aixm-ts/geojson",
       "@aixm-ts/aixm511",
+      "@aixm-ts/aixm52",
     ]);
     expectTypeOf(API_PACKAGES).toEqualTypeOf<
       readonly {

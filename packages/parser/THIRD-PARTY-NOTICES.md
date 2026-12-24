@@ -3,9 +3,9 @@
 The modules in `dist/generated/` are generated from the XML Schemas below, and have text
 of them. The licence of this package covers our own work, and not that text.
 
-## AIXM 5.1.1 and its Event extension
+## AIXM 5.1.1 with its Event extension, and AIXM 5.2
 
-Copyright (c) 2016, 2017, 2026, EUROCONTROL & FAA
+Copyright (c) 2016, 2017, 2025, 2026, EUROCONTROL & FAA
 
 All rights reserved.
 

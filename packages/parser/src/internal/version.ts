@@ -13,6 +13,7 @@ type Aliases = NonNullable<XmlReadOptions["namespaceAliases"]>;
 const VERSIONS: ReadonlyMap<string, AixmVersion> = new Map([
   ["{http://www.aixm.aero/schema/5.1/message}AIXMBasicMessage", "5.1"],
   ["{http://www.aixm.aero/schema/5.1.1/message}AIXMBasicMessage", "5.1.1"],
+  ["{http://www.aixm.aero/schema/5.2/message}AIXMBasicMessage", "5.2"],
 ]);
 
 /** The name of the root element: `{namespace-uri}name`, or as written when it has no namespace. */

@@ -33,6 +33,7 @@ describe("the packages", () => {
   it("are found", () => {
     expect(packages.map(({ manifest }) => manifest.name).toSorted()).toEqual([
       "@aixm-ts/aixm511",
+      "@aixm-ts/aixm52",
       "@aixm-ts/geojson",
       "@aixm-ts/parser",
     ]);

@@ -45,8 +45,8 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * An airspace that is made of others has no geometry for those parts, since they are
  * not computed. Its `operation` and `contributorAirspace` are in the properties.
  *
- * @param message - The message, as `parseAIXMBasicMessage` of
- * `@aixm-ts/parser/aixm511` returns it.
+ * @param message - The message, as `parseAixm` of `@aixm-ts/parser` returns it, or
+ * `parseAIXMBasicMessage` of an entry point for one version.
  * @param options - See {@link ToGeoJsonOptions}.
  * @returns The features, in the order of the message.
  * @throws {@link CoordinatesError} when a geometry cannot be converted, unless
@@ -55,9 +55,9 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * @example
  * ```ts
  * import { toGeoJson } from "@aixm-ts/geojson";
- * import { parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+ * import { parseAixm } from "@aixm-ts/parser";
  *
- * const geojson = toGeoJson(parseAIXMBasicMessage(xml, adapter), {
+ * const geojson = toGeoJson(parseAixm(xml, adapter).message, {
  *   errors: "report",
  *   onReport: ({ path, message }) => console.warn(path, message),
  * });

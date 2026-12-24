@@ -4,8 +4,8 @@
 npm install @aixm-ts/parser @aixm-ts/geojson @xmlez/adapter-fast-xml-parser
 ```
 
-AIXM is read and written like this. The version is found out: AIXM 5.1.1 and 5.1 are read,
-both into the types of 5.1.1, and 5.1.1 is written.
+AIXM is read and written like this. The version is found out: AIXM 5.2, 5.1.1 and
+5.1 are read, the last two both into the types of 5.1.1. See [AIXM versions](/guide/versions).
 
 ```ts
 import { buildAixm, parseAixm } from "@aixm-ts/parser";

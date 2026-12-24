@@ -18,7 +18,7 @@ hero:
 
 features:
   - title: Parse and build
-    details: Reads AIXM 5.1.1 into typed objects, and writes it back.
+    details: Reads AIXM 5.2, 5.1.1 and 5.1 into typed objects, and writes it back.
     link: /packages/parser
     linkText: "@aixm-ts/parser"
   - title: GeoJSON
@@ -29,4 +29,8 @@ features:
     details: Types for AIXM 5.1.1, with the events of digital NOTAMs.
     link: /packages/aixm511
     linkText: "@aixm-ts/aixm511"
+  - title: AIXM 5.2
+    details: Types for AIXM 5.2.
+    link: /packages/aixm52
+    linkText: "@aixm-ts/aixm52"
 ---

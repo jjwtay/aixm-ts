@@ -10,15 +10,17 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import * as types511 from "@aixm-ts/aixm511";
+import * as types52 from "@aixm-ts/aixm52";
 import * as geojson from "@aixm-ts/geojson";
 import * as parser from "@aixm-ts/parser";
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "@aixm-ts/parser/aixm52";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 
 const resolved = import.meta.resolve("@aixm-ts/parser");
 assert.match(resolved, /\/dist\/index\.js$/, `not the built package: ${resolved}`);
 
-for (const module of [types511, geojson]) {
+for (const module of [types511, types52, geojson]) {
   assert.equal(typeof module, "object");
 }
 
@@ -35,6 +37,13 @@ const old = readFileSync(new URL(OLD, import.meta.url), "utf8");
 assert.equal(parser.detectAixmVersion(old, adapter), "5.1");
 const rebuilt = parser.buildAixm(parser.parseAixm(old, adapter), adapter);
 assert.equal(parser.detectAixmVersion(rebuilt, adapter), "5.1.1");
+
+const NEW = "../packages/parser/tests/fixtures/mapping-5.2/AIXM-586_SupportPCR_5.2_input.xml";
+const message52 = parseAIXMBasicMessage52(
+  readFileSync(new URL(NEW, import.meta.url), "utf8"),
+  adapter,
+);
+assert.ok(message52.hasMember.length > 0);
 
 const AIRPORT = "../packages/parser/tests/fixtures/donlon-2025/Donlon_EADH_AirportHeliport.xml";
 const airport = readFileSync(new URL(AIRPORT, import.meta.url), "utf8");

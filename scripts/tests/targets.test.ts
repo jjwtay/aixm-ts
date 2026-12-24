@@ -25,8 +25,8 @@ describe("selectTargets", () => {
     expect(selectTargets(["b"], targets).map(({ name }) => name)).toEqual(["b"]);
   });
 
-  it("knows AIXM 5.1.1", () => {
-    expect(selectTargets(["aixm511"])).toHaveLength(1);
+  it.each(["aixm511", "aixm52"])("knows %s", (name) => {
+    expect(selectTargets([name])).toHaveLength(1);
   });
 
   it("throws on a name that is not a target", () => {

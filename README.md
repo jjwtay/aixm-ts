@@ -12,11 +12,12 @@ Early work: the API can still change before version 1.0.
 
 ## Packages
 
-| Package                                | What it is                                                      |
-| -------------------------------------- | --------------------------------------------------------------- |
-| [`@aixm-ts/parser`](packages/parser)   | Parses AIXM 5.1.1 and 5.1 into typed objects, and builds 5.1.1. |
-| [`@aixm-ts/geojson`](packages/geojson) | Converts AIXM 5.1.1 to GeoJSON.                                 |
-| [`@aixm-ts/aixm511`](packages/aixm511) | Types for AIXM 5.1.1 and its Event extension.                   |
+| Package                                | What it is                                                                   |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| [`@aixm-ts/parser`](packages/parser)   | Parses AIXM 5.2, 5.1.1 and 5.1 into typed objects, and builds 5.2 and 5.1.1. |
+| [`@aixm-ts/geojson`](packages/geojson) | Converts AIXM to GeoJSON.                                                    |
+| [`@aixm-ts/aixm511`](packages/aixm511) | Types for AIXM 5.1.1 and its Event extension.                                |
+| [`@aixm-ts/aixm52`](packages/aixm52)   | Types for AIXM 5.2.                                                          |
 
 The types and parsers are generated from the AIXM schemas with
 [xmlez](https://github.com/jjwtay/xmlez), and include the GML that AIXM extends.
@@ -53,9 +54,8 @@ const geojson = toGeoJson(document.message);
 
 ## Plan
 
-1. AIXM 5.2.
-2. Helpers: features by UUID, links between them, and the time slice of a date.
-3. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
+1. Helpers: features by UUID, links between them, and the time slice of a date.
+2. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
    that draws them to a canvas.
 
 ## Development

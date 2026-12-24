@@ -1,6 +1,7 @@
 # @aixm-ts/parser
 
-Parses AIXM into the types of [`@aixm-ts/aixm511`](../aixm511), and builds it.
+Parses AIXM into the types of [`@aixm-ts/aixm52`](../aixm52) and
+[`@aixm-ts/aixm511`](../aixm511), and builds it.
 
 **Documentation:** [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
 [API reference](https://jjwtay.github.io/aixm-ts/api/parser).
@@ -26,17 +27,17 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
-`parseAixm` reads an `<AIXMBasicMessage>` of AIXM 5.1.1 or 5.1, and rejects anything else.
-`document.version` is the version of the types. It is always `"5.1.1"` for now: compare it,
-and your code is ready for AIXM 5.2. `detectAixmVersion(xml, adapter)` tells what the
-document itself is.
+`parseAixm` reads an `<AIXMBasicMessage>` of AIXM 5.2, 5.1.1 or 5.1, and rejects anything
+else. `document.version` is the version of the types: `"5.2"`, or `"5.1.1"` for both of the
+others. Compare it to get the types of one version. What the versions have in common needs
+no comparison, as above. `detectAixmVersion(xml, adapter)` tells what the document itself is.
 
 ## One version only
 
 `@aixm-ts/parser/aixm511` has a parse and a build function for each global element of
-AIXM 5.1.1, of its Event extension and of GML 3.2.1. Use it for something else than a
-message, such as a single feature, or to keep the versions that `parseAixm` will read
-later out of a bundle:
+AIXM 5.1.1, of its Event extension and of GML 3.2.1, and `@aixm-ts/parser/aixm52` the same
+for AIXM 5.2. Use them for something else than a message, such as a single feature, or to
+keep the other version out of a bundle, which makes it about half as large:
 
 ```ts
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
@@ -78,6 +79,9 @@ find out. In particular:
 The `xsi:schemaLocation` of a document is left out without a report.
 
 ## Extensions
+
+This is about AIXM 5.1.1 and 5.1. No Event extension is published for AIXM 5.2, so any
+extension in it is an unknown one: see the end of this section.
 
 Both versions of the Event extension are read and written. They have different
 namespaces, and the `kind` tells them apart: `Event` is of version 2, and
