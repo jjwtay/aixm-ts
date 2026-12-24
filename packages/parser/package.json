@@ -1,7 +1,6 @@
 {
   "name": "@aixm-ts/parser",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Parse and build AIXM as typed objects.",
   "keywords": [
     "aixm",
@@ -20,7 +19,8 @@
     "directory": "packages/parser"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "type": "module",
   "sideEffects": false,
@@ -48,7 +48,7 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@aixm-ts/aixm511": "0.0.0",
+    "@aixm-ts/aixm511": "0.1.0",
     "@xmlez/adapter": "^0.13.0"
   },
   "engines": {

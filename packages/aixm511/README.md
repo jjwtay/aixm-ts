@@ -1,10 +1,12 @@
 # @aixm-ts/aixm511
 
-> Not on npm yet.
-
 TypeScript types for AIXM 5.1.1, generated from its schemas, with the Event extension
 that digital NOTAMs use. Types only: there is no runtime code. To parse and build AIXM
 with them, use [`@aixm-ts/parser`](../parser).
+
+```sh
+npm install @aixm-ts/aixm511
+```
 
 ```ts
 import type { ElevatedPoint } from "@aixm-ts/aixm511";

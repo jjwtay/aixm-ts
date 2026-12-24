@@ -1,8 +1,10 @@
 # @aixm-ts/parser
 
-> Not on npm yet.
-
 Parses AIXM into the types of [`@aixm-ts/aixm511`](../aixm511), and builds it.
+
+```sh
+npm install @aixm-ts/parser @xmlez/adapter-fast-xml-parser
+```
 
 ```ts
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";

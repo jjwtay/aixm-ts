@@ -1,7 +1,6 @@
 {
   "name": "@aixm-ts/aixm511",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "TypeScript types for AIXM 5.1.1, with its Event extension, generated from the schemas.",
   "keywords": [
     "aixm",
@@ -18,7 +17,8 @@
     "directory": "packages/aixm511"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "type": "module",
   "sideEffects": false,

@@ -5,7 +5,7 @@ builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
 [gpx-ts](https://github.com/jjwtay/gpx-ts).
 
-Early work: nothing is on npm yet.
+Early work: the API can still change before version 1.0.
 
 ## Packages
 
@@ -18,6 +18,10 @@ Early work: nothing is on npm yet.
 The types and parsers are generated from the AIXM schemas with
 [xmlez](https://github.com/jjwtay/xmlez), and include the GML that AIXM extends.
 [gml-ts](https://github.com/jjwtay/gml-ts) converts the geometries to GeoJSON.
+
+```sh
+npm install @aixm-ts/parser @aixm-ts/geojson @xmlez/adapter-fast-xml-parser
+```
 
 ```ts
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
@@ -48,8 +52,7 @@ const geojson = toGeoJson(message);
 
 1. AIXM 5.2, and the detection of the version.
 2. Helpers: features by UUID, links between them, and the time slice of a date.
-3. The first release.
-4. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
+3. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
    that draws them to a canvas.
 
 ## Development
@@ -80,3 +83,6 @@ wrote, which keep their own terms:
   Consortium;
 - the AIXM files of EUROCONTROL and the FAA that the tests read, in
   `packages/parser/tests/fixtures/`.
+
+The generated modules have text of the schemas. The notices for it are in the
+`THIRD-PARTY-NOTICES.md` of the packages that have such modules.
