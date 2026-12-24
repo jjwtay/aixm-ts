@@ -30,4 +30,9 @@ const message = parseAIXMBasicMessage(
 assert.ok(message.hasMember.length > 0);
 assert.deepEqual(parseAIXMBasicMessage(buildAIXMBasicMessage(message, adapter), adapter), message);
 
+const AIRPORT = "../packages/parser/tests/fixtures/donlon-2025/Donlon_EADH_AirportHeliport.xml";
+const airport = readFileSync(new URL(AIRPORT, import.meta.url), "utf8");
+const { features } = geojson.toGeoJson(parseAIXMBasicMessage(airport, adapter));
+assert.ok(features.some(({ geometry }) => geometry?.type === "Point"));
+
 console.log(`The built packages work in Node.js ${process.version}.`);

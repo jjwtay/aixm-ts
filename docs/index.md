@@ -22,7 +22,7 @@ features:
     link: /packages/parser
     linkText: "@aixm-ts/parser"
   - title: GeoJSON
-    details: Will convert a parsed document for web maps.
+    details: Converts a parsed message for web maps, with its arcs and circles.
     link: /packages/geojson
     linkText: "@aixm-ts/geojson"
   - title: AIXM 5.1.1

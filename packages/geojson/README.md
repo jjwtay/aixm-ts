@@ -1,6 +1,79 @@
 # @aixm-ts/geojson
 
-> Not written yet: this package is empty, and is not on npm.
+> Not on npm yet.
 
-Converts documents of [`@aixm-ts/parser`](../parser) to GeoJSON, with
-[`@gml-ts/geojson`](https://github.com/jjwtay/gml-ts) for the geometries.
+Converts messages of [`@aixm-ts/parser`](../parser), a peer dependency, to GeoJSON, with
+[`@gml-ts/geojson`](https://github.com/jjwtay/gml-ts) for the geometries. AIXM 5.1.1 only.
+
+```ts
+import { toGeoJson } from "@aixm-ts/geojson";
+import { parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+
+const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter);
+const geojson = toGeoJson(message, {
+  errors: "report",
+  onReport: ({ path, message }) => console.warn(path, message),
+});
+```
+
+## Features
+
+**Each geometry of a time slice is a GeoJSON feature.** An airport with a reference point
+and a boundary gives two, and an airspace gives one for each volume. A time slice without
+a geometry gives a feature whose `geometry` is `null`.
+
+```ts
+geojson.features[0].properties;
+// {
+//   "@type": "AirportHeliport",
+//   "@identifier": "dd062d88-3e64-4a5d-bebd-89476db9ebea",
+//   "@geometry": "ARP",
+//   interpretation: "BASELINE",
+//   designator: "EADH",
+//   ARP: { elevation: { uom: "M", value: "18" }, verticalDatum: "EGM_96", ... },
+//   ...
+// }
+```
+
+- **`@geometry`** is the path to the geometry in the properties. For an airspace it is
+  `geometryComponent[0].theAirspaceVolume.horizontalProjection`, and the limits of that
+  volume are next to it, in `geometryComponent[0].theAirspaceVolume`. What the geometry
+  has beside its positions, such as `elevation`, is at the path itself.
+- **Values** are as the parser gives them. One with a `uom` is an object with `uom` and
+  `value`, and one with `xsi:nil` is `null`.
+- **Time slices are not merged.** A digital NOTAM can have the `BASELINE` and the
+  `TEMPDELTA` of one feature: compare `interpretation` and `validTime`.
+- **There is no `id`,** since several features can come from one AIXM feature.
+
+## Geometries
+
+- **Arcs and circles** become lines, `arcSegments` for a whole circle. Those given by
+  their centre and radius are computed on the ellipsoid of WGS 84. They need a system
+  with longitudes and latitudes.
+- **Links** to geometries of the message, such as `xlink:href="#p1"`, are followed.
+- **Geodesic lines** get no positions in between, so a long one is off its path on a map.
+- **The elevation** is in the properties only, and not a third coordinate.
+- **Reference systems:** the order of the coordinates goes by the `srsName`. A geometry
+  without one is an error until you give the option `srsName`, and a system far from
+  WGS 84 needs `reproject`.
+
+## What is not converted
+
+A geometry that cannot be converted throws a `CoordinatesError`. With `errors: "report"`
+it is reported and its feature has no geometry. In particular:
+
+- **Links to other features,** such as a `curveMember` with the `urn:uuid:` of a
+  `GeoBorder`. AIXM means the part of the border between two points, which is not
+  computed.
+
+These have no geometry, without an error:
+
+- **An airspace made of others:** its `contributorAirspace` is in the properties, and the
+  geometry of the other airspace is not copied.
+- **The `operation` of a volume,** such as `SUBTR`, is in the properties, and not applied.
+  Every volume with a geometry is a feature.
+
+`onReport` is also called for whatever else the result does not have, such as
+`featureMetadata`, or the `annotation` of a curve in a surface. A `boundedBy` is left out
+without a report.

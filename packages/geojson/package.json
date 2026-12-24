@@ -43,7 +43,8 @@
   },
   "dependencies": {
     "@gml-ts/geojson": "^0.1.0",
-    "@gml-ts/parser": "^0.1.0"
+    "@gml-ts/parser": "^0.1.0",
+    "@types/geojson": "^7946.0.16"
   },
   "peerDependencies": {
     "@aixm-ts/parser": "^0.0.0"
