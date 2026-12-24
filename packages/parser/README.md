@@ -32,8 +32,33 @@ find out. In particular:
 
 - **`nilReason`:** an element with `xsi:nil="true"` is read as `null`, without the
   `nilReason` that says why it has no value, such as `unknown` or `inapplicable`. AIXM
-  uses it a lot. What is built from the result does not have it.
-- **What the schema does not have:** it is left out. Extensions other than Event,
-  such as GNSS, are such content.
+  uses it a lot. What is built from the result does not have it. Other attributes of
+  such an element are lost too, such as an `xlink:href`.
+- **What the schema does not have:** it is left out, except for extensions.
 
 The `xsi:schemaLocation` of a document is left out without a report.
+
+## Extensions
+
+Both versions of the Event extension are read and written. They have different
+namespaces, and the `kind` tells them apart: `Event` is of version 2, and
+`event51:Event` of version 1, which has the namespace of AIXM 5.1. Older digital NOTAMs
+have it, with a `textNOTAM` and an `encoding`.
+
+```ts
+if (feature?.kind === "event51:Event") {
+  const notams = feature.timeSlice[0]?.EventTimeSlice.textNOTAM;
+}
+```
+
+**Any other extension of a time slice**, such as GNSS or that of a country or a vendor, is
+an error by default. To leave out only the extension and read the rest:
+
+```ts
+const message = parseAIXMBasicMessage(xml, fastXmlParserAdapter, {
+  errors: "report",
+  onReport: ({ path, message }) => console.warn(path, message),
+});
+```
+
+This also leaves out whatever else is not valid, so look at the reports.

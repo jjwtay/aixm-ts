@@ -12,6 +12,8 @@ export interface GenerateTarget {
   readonly schemas: readonly ImportedSchema[];
   /** The `kind` of single elements, by `{namespace}name`; the others have their name. */
   readonly kindNames: Readonly<Record<string, string>>;
+  /** What the kinds of all elements of a namespace begin with, as `prefix:name`. */
+  readonly kindPrefixes: Readonly<Record<string, string>>;
   /** The warnings of the schema that are accepted; see `warnings.ts`. */
   readonly knownWarnings: readonly string[];
 }
@@ -52,8 +54,14 @@ export const TARGETS: readonly GenerateTarget[] = [
         namespace: "http://www.aixm.aero/schema/5.1.1/event",
         location: "http://www.aixm.aero/schema/5.1.1/event/version_5.1.1-n/Event_Features.xsd",
       },
+      {
+        // Version 1 of Event, for AIXM 5.1 and published again for 5.1.1. Files still use it.
+        namespace: "http://www.aixm.aero/schema/5.1/event",
+        location: "http://www.aixm.aero/schema/5.1.1/event/version_5.1-e/Event_Features.xsd",
+      },
     ],
     kindNames: geometryKinds("http://www.aixm.aero/schema/5.1.1"),
+    kindPrefixes: { "http://www.aixm.aero/schema/5.1/event": "event51" },
     knownWarnings: [GENERIC_META_DATA],
   },
 ];

@@ -61,7 +61,7 @@ export interface BasicMessageMemberAIXMPropertyType extends AbstractFeatureMembe
    * @xmlNamespace http://www.opengis.net/gml/3.2 gml
    */
   readonly remoteSchema?: string;
-  readonly AbstractAIXMFeature?: AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | Event;
+  readonly AbstractAIXMFeature?: AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | Event | EventElement;
 }
 
 /**
@@ -210,7 +210,7 @@ export interface HistoryPropertyType {
    */
   readonly owns?: boolean;
   /** @minItems 1 */
-  readonly AbstractTimeSlice: readonly (MovingObjectStatus | AerialRefuellingTimeSlice | AirportHeliportTimeSlice | AirportHeliportCollocationTimeSlice | AirportHotSpotTimeSlice | AltimeterSourceTimeSlice | NonMovementAreaTimeSlice | SurveyControlPointTimeSlice | WorkAreaTimeSlice | AircraftStandTimeSlice | ApronTimeSlice | ApronElementTimeSlice | DeicingAreaTimeSlice | PassengerLoadingBridgeTimeSlice | RoadTimeSlice | TouchDownLiftOffTimeSlice | TouchDownLiftOffSafeAreaTimeSlice | ApproachLightingSystemTimeSlice | ApronLightSystemTimeSlice | GuidanceLineLightSystemTimeSlice | RunwayDirectionLightSystemTimeSlice | RunwayProtectAreaLightSystemTimeSlice | TaxiHoldingPositionLightSystemTimeSlice | TaxiwayLightSystemTimeSlice | TouchDownLiftOffLightSystemTimeSlice | AirportProtectionAreaMarkingTimeSlice | ApronMarkingTimeSlice | DeicingAreaMarkingTimeSlice | GuidanceLineMarkingTimeSlice | RunwayMarkingTimeSlice | StandMarkingTimeSlice | TaxiHoldingPositionMarkingTimeSlice | TaxiwayMarkingTimeSlice | TouchDownLiftOffMarkingTimeSlice | ArrestingGearTimeSlice | RunwayTimeSlice | RunwayBlastPadTimeSlice | RunwayCentrelinePointTimeSlice | RunwayDirectionTimeSlice | RunwayElementTimeSlice | RunwayProtectAreaTimeSlice | RunwayVisualRangeTimeSlice | VisualGlideSlopeIndicatorTimeSlice | FloatingDockSiteTimeSlice | MarkingBuoyTimeSlice | SeaplaneLandingAreaTimeSlice | SeaplaneRampSiteTimeSlice | GuidanceLineTimeSlice | TaxiHoldingPositionTimeSlice | TaxiwayTimeSlice | TaxiwayElementTimeSlice | AirspaceTimeSlice | AuthorityForAirspaceTimeSlice | GeoBorderTimeSlice | HoldingPatternTimeSlice | UnplannedHoldingTimeSlice | AzimuthTimeSlice | CheckpointINSTimeSlice | CheckpointVORTimeSlice | DirectionFinderTimeSlice | DMETimeSlice | ElevationTimeSlice | GlidepathTimeSlice | LocalizerTimeSlice | MarkerBeaconTimeSlice | NavaidTimeSlice | NDBTimeSlice | SDFTimeSlice | SpecialNavigationStationTimeSlice | SpecialNavigationSystemTimeSlice | TACANTimeSlice | VORTimeSlice | AngleIndicationTimeSlice | DistanceIndicationTimeSlice | DesignatedPointTimeSlice | SignificantPointInAirspaceTimeSlice | AeronauticalGroundLightTimeSlice | ObstacleAreaTimeSlice | VerticalStructureTimeSlice | OrganisationAuthorityTimeSlice | UnitTimeSlice | InstrumentApproachProcedureTimeSlice | TerminalArrivalAreaTimeSlice | CirclingAreaTimeSlice | StandardInstrumentArrivalTimeSlice | NavigationAreaTimeSlice | StandardInstrumentDepartureTimeSlice | SafeAltitudeAreaTimeSlice | ArrivalFeederLegTimeSlice | ArrivalLegTimeSlice | DepartureLegTimeSlice | FinalLegTimeSlice | InitialLegTimeSlice | IntermediateLegTimeSlice | MissedApproachLegTimeSlice | NavigationAreaRestrictionTimeSlice | ProcedureDMETimeSlice | ChangeOverPointTimeSlice | RouteTimeSlice | RouteDMETimeSlice | RouteSegmentTimeSlice | AirspaceBorderCrossingTimeSlice | FlightRestrictionTimeSlice | RulesProceduresTimeSlice | AircraftGroundServiceTimeSlice | AirportClearanceServiceTimeSlice | AirportSuppliesServiceTimeSlice | AirTrafficControlServiceTimeSlice | AirTrafficManagementServiceTimeSlice | FireFightingServiceTimeSlice | GroundTrafficControlServiceTimeSlice | InformationServiceTimeSlice | PassengerServiceTimeSlice | PilotControlledLightingTimeSlice | RadioCommunicationChannelTimeSlice | SearchRescueServiceTimeSlice | RadioFrequencyAreaTimeSlice | SpecialDateTimeSlice | StandardLevelColumnTimeSlice | StandardLevelSectorTimeSlice | StandardLevelTableTimeSlice | HoldingAssessmentTimeSlice | PrecisionApproachRadarTimeSlice | PrimarySurveillanceRadarTimeSlice | RadarSystemTimeSlice | SecondarySurveillanceRadarTimeSlice | EventTimeSlice)[];
+  readonly AbstractTimeSlice: readonly (MovingObjectStatus | AerialRefuellingTimeSlice | AirportHeliportTimeSlice | AirportHeliportCollocationTimeSlice | AirportHotSpotTimeSlice | AltimeterSourceTimeSlice | NonMovementAreaTimeSlice | SurveyControlPointTimeSlice | WorkAreaTimeSlice | AircraftStandTimeSlice | ApronTimeSlice | ApronElementTimeSlice | DeicingAreaTimeSlice | PassengerLoadingBridgeTimeSlice | RoadTimeSlice | TouchDownLiftOffTimeSlice | TouchDownLiftOffSafeAreaTimeSlice | ApproachLightingSystemTimeSlice | ApronLightSystemTimeSlice | GuidanceLineLightSystemTimeSlice | RunwayDirectionLightSystemTimeSlice | RunwayProtectAreaLightSystemTimeSlice | TaxiHoldingPositionLightSystemTimeSlice | TaxiwayLightSystemTimeSlice | TouchDownLiftOffLightSystemTimeSlice | AirportProtectionAreaMarkingTimeSlice | ApronMarkingTimeSlice | DeicingAreaMarkingTimeSlice | GuidanceLineMarkingTimeSlice | RunwayMarkingTimeSlice | StandMarkingTimeSlice | TaxiHoldingPositionMarkingTimeSlice | TaxiwayMarkingTimeSlice | TouchDownLiftOffMarkingTimeSlice | ArrestingGearTimeSlice | RunwayTimeSlice | RunwayBlastPadTimeSlice | RunwayCentrelinePointTimeSlice | RunwayDirectionTimeSlice | RunwayElementTimeSlice | RunwayProtectAreaTimeSlice | RunwayVisualRangeTimeSlice | VisualGlideSlopeIndicatorTimeSlice | FloatingDockSiteTimeSlice | MarkingBuoyTimeSlice | SeaplaneLandingAreaTimeSlice | SeaplaneRampSiteTimeSlice | GuidanceLineTimeSlice | TaxiHoldingPositionTimeSlice | TaxiwayTimeSlice | TaxiwayElementTimeSlice | AirspaceTimeSlice | AuthorityForAirspaceTimeSlice | GeoBorderTimeSlice | HoldingPatternTimeSlice | UnplannedHoldingTimeSlice | AzimuthTimeSlice | CheckpointINSTimeSlice | CheckpointVORTimeSlice | DirectionFinderTimeSlice | DMETimeSlice | ElevationTimeSlice | GlidepathTimeSlice | LocalizerTimeSlice | MarkerBeaconTimeSlice | NavaidTimeSlice | NDBTimeSlice | SDFTimeSlice | SpecialNavigationStationTimeSlice | SpecialNavigationSystemTimeSlice | TACANTimeSlice | VORTimeSlice | AngleIndicationTimeSlice | DistanceIndicationTimeSlice | DesignatedPointTimeSlice | SignificantPointInAirspaceTimeSlice | AeronauticalGroundLightTimeSlice | ObstacleAreaTimeSlice | VerticalStructureTimeSlice | OrganisationAuthorityTimeSlice | UnitTimeSlice | InstrumentApproachProcedureTimeSlice | TerminalArrivalAreaTimeSlice | CirclingAreaTimeSlice | StandardInstrumentArrivalTimeSlice | NavigationAreaTimeSlice | StandardInstrumentDepartureTimeSlice | SafeAltitudeAreaTimeSlice | ArrivalFeederLegTimeSlice | ArrivalLegTimeSlice | DepartureLegTimeSlice | FinalLegTimeSlice | InitialLegTimeSlice | IntermediateLegTimeSlice | MissedApproachLegTimeSlice | NavigationAreaRestrictionTimeSlice | ProcedureDMETimeSlice | ChangeOverPointTimeSlice | RouteTimeSlice | RouteDMETimeSlice | RouteSegmentTimeSlice | AirspaceBorderCrossingTimeSlice | FlightRestrictionTimeSlice | RulesProceduresTimeSlice | AircraftGroundServiceTimeSlice | AirportClearanceServiceTimeSlice | AirportSuppliesServiceTimeSlice | AirTrafficControlServiceTimeSlice | AirTrafficManagementServiceTimeSlice | FireFightingServiceTimeSlice | GroundTrafficControlServiceTimeSlice | InformationServiceTimeSlice | PassengerServiceTimeSlice | PilotControlledLightingTimeSlice | RadioCommunicationChannelTimeSlice | SearchRescueServiceTimeSlice | RadioFrequencyAreaTimeSlice | SpecialDateTimeSlice | StandardLevelColumnTimeSlice | StandardLevelSectorTimeSlice | StandardLevelTableTimeSlice | HoldingAssessmentTimeSlice | PrecisionApproachRadarTimeSlice | PrimarySurveillanceRadarTimeSlice | RadarSystemTimeSlice | SecondarySurveillanceRadarTimeSlice | EventTimeSlice | EventTimeSliceElement)[];
 }
 
 /** This abstract type supplies the root or base type for all topological elements including primitives and complexes. It inherits AbstractGMLType and hence can be identified using the gml:id attribute. */
@@ -5211,7 +5211,7 @@ export interface FeaturePropertyType {
    * @xmlNamespace http://www.opengis.net/gml/3.2 gml
    */
   readonly remoteSchema?: string;
-  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event;
+  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event | EventElement;
 }
 
 /**
@@ -18255,7 +18255,7 @@ export interface ProcedurePropertyType {
    * @xmlNamespace http://www.opengis.net/gml/3.2 gml
    */
   readonly remoteSchema?: string;
-  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event;
+  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event | EventElement;
 }
 
 /**
@@ -18325,7 +18325,7 @@ export interface TargetPropertyType {
    * @xmlNamespace http://www.opengis.net/gml/3.2 gml
    */
   readonly remoteSchema?: string;
-  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event;
+  readonly AbstractFeature?: MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event | EventElement;
   readonly AbstractGeometry?: Point | LineString | Polygon | LinearRing | Curve | OrientableCurve | Surface | OrientableSurface | Ring | PolyhedralSurface | TriangulatedSurface | Tin | Solid | Shell | MultiGeometry | MultiPoint | MultiCurve | MultiSurface | MultiSolid | GeometricComplex | CompositeCurve | CompositeSurface | CompositeSolid | Grid | RectifiedGrid | CurveElement | ElevatedCurve | ElevatedPoint | ElevatedSurface | PointElement | SurfaceElement;
 }
 
@@ -20293,7 +20293,7 @@ export interface ArrayAssociationType {
    * @default false
    */
   readonly owns?: boolean;
-  readonly AbstractObject?: readonly (Definition | Dictionary | UnitDefinition | BaseUnit | DerivedUnit | ConventionalUnit | Envelope | Point | LineString | Polygon | LinearRing | Curve | OrientableCurve | LineStringSegment | ArcString | Arc | Circle | ArcStringByBulge | ArcByBulge | ArcByCenterPoint | CircleByCenterPoint | CubicSpline | BSpline | Bezier | OffsetCurve | AffinePlacement | Clothoid | GeodesicString | Geodesic | Surface | OrientableSurface | Ring | PolyhedralSurface | TriangulatedSurface | Tin | Solid | Shell | MultiGeometry | MultiPoint | MultiCurve | MultiSurface | MultiSolid | GeometricComplex | CompositeCurve | CompositeSurface | CompositeSolid | Node | Edge | Face | TopoSolid | TopoComplex | TimeInstant | TimePeriod | EnvelopeWithTimePeriod | BooleanElement | BooleanElementNil | BooleanList | Category | CategoryNil | CategoryList | Count | CountNil | CountList | Quantity | QuantityNil | QuantityList | CompositeValue | ValueArray | CategoryExtent | CountExtent | QuantityExtent | Grid | RectifiedGrid | DataBlock | File | CoverageFunction | CoverageMappingRule | GridFunction | MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | CoordinateSystemAxis | EllipsoidalCS | CartesianCS | VerticalCS | TimeCS | LinearCS | UserDefinedCS | SphericalCS | PolarCS | CylindricalCS | AffineCS | GeodeticDatum | EllipsoidElement | PrimeMeridianElement | EngineeringDatum | ImageDatum | VerticalDatum | TemporalDatum | ConcatenatedOperation | PassThroughOperation | Conversion | Transformation | ParameterValueElement | ParameterValueGroup | OperationMethod | OperationParameterElement | OperationParameterGroup | CompoundCRS | GeodeticCRS | VerticalCRS | ProjectedCRS | DerivedCRS | EngineeringCRS | ImageCRS | TemporalCRS | Observation | DirectedObservation | DirectedObservationAtDistance | TimeTopologyComplex | TimeNode | TimeEdge | TimeReferenceSystem | TimeCoordinateSystem | TimeCalendar | TimeClock | TimeOrdinalReferenceSystem | TemporalCS | ObliqueCartesianCS | GeographicCRS | GeocentricCRS | Bag | ArrayElement | GenericMetaData | FeatureCollection | DefinitionCollection | DefinitionProxy | MovingObjectStatus | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AerialRefuellingTimeSlice | AirportHeliport | AirportHeliportTimeSlice | AirportHeliportCollocation | AirportHeliportCollocationTimeSlice | AirportHotSpot | AirportHotSpotTimeSlice | AltimeterSource | AltimeterSourceTimeSlice | NonMovementArea | NonMovementAreaTimeSlice | SurveyControlPoint | SurveyControlPointTimeSlice | WorkArea | WorkAreaTimeSlice | AircraftStand | AircraftStandTimeSlice | Apron | ApronTimeSlice | ApronElement | ApronElementTimeSlice | DeicingArea | DeicingAreaTimeSlice | PassengerLoadingBridge | PassengerLoadingBridgeTimeSlice | Road | RoadTimeSlice | TouchDownLiftOff | TouchDownLiftOffTimeSlice | TouchDownLiftOffSafeArea | TouchDownLiftOffSafeAreaTimeSlice | ApproachLightingSystem | ApproachLightingSystemTimeSlice | ApronLightSystem | ApronLightSystemTimeSlice | GuidanceLineLightSystem | GuidanceLineLightSystemTimeSlice | RunwayDirectionLightSystem | RunwayDirectionLightSystemTimeSlice | RunwayProtectAreaLightSystem | RunwayProtectAreaLightSystemTimeSlice | TaxiHoldingPositionLightSystem | TaxiHoldingPositionLightSystemTimeSlice | TaxiwayLightSystem | TaxiwayLightSystemTimeSlice | TouchDownLiftOffLightSystem | TouchDownLiftOffLightSystemTimeSlice | AirportProtectionAreaMarking | AirportProtectionAreaMarkingTimeSlice | ApronMarking | ApronMarkingTimeSlice | DeicingAreaMarking | DeicingAreaMarkingTimeSlice | GuidanceLineMarking | GuidanceLineMarkingTimeSlice | RunwayMarking | RunwayMarkingTimeSlice | StandMarking | StandMarkingTimeSlice | TaxiHoldingPositionMarking | TaxiHoldingPositionMarkingTimeSlice | TaxiwayMarking | TaxiwayMarkingTimeSlice | TouchDownLiftOffMarking | TouchDownLiftOffMarkingTimeSlice | ArrestingGear | ArrestingGearTimeSlice | Runway | RunwayTimeSlice | RunwayBlastPad | RunwayBlastPadTimeSlice | RunwayCentrelinePoint | RunwayCentrelinePointTimeSlice | RunwayDirection | RunwayDirectionTimeSlice | RunwayElement | RunwayElementTimeSlice | RunwayProtectArea | RunwayProtectAreaTimeSlice | RunwayVisualRange | RunwayVisualRangeTimeSlice | VisualGlideSlopeIndicator | VisualGlideSlopeIndicatorTimeSlice | FloatingDockSite | FloatingDockSiteTimeSlice | MarkingBuoy | MarkingBuoyTimeSlice | SeaplaneLandingArea | SeaplaneLandingAreaTimeSlice | SeaplaneRampSite | SeaplaneRampSiteTimeSlice | GuidanceLine | GuidanceLineTimeSlice | TaxiHoldingPosition | TaxiHoldingPositionTimeSlice | Taxiway | TaxiwayTimeSlice | TaxiwayElement | TaxiwayElementTimeSlice | Airspace | AirspaceTimeSlice | AuthorityForAirspace | AuthorityForAirspaceTimeSlice | GeoBorder | GeoBorderTimeSlice | CurveElement | ElevatedCurve | ElevatedPoint | ElevatedSurface | PointElement | SurfaceElement | HoldingPattern | HoldingPatternTimeSlice | UnplannedHolding | UnplannedHoldingTimeSlice | Azimuth | AzimuthTimeSlice | CheckpointINS | CheckpointINSTimeSlice | CheckpointVOR | CheckpointVORTimeSlice | DirectionFinder | DirectionFinderTimeSlice | DME | DMETimeSlice | Elevation | ElevationTimeSlice | Glidepath | GlidepathTimeSlice | Localizer | LocalizerTimeSlice | MarkerBeacon | MarkerBeaconTimeSlice | Navaid | NavaidTimeSlice | NDB | NDBTimeSlice | SDF | SDFTimeSlice | SpecialNavigationStation | SpecialNavigationStationTimeSlice | SpecialNavigationSystem | SpecialNavigationSystemTimeSlice | TACAN | TACANTimeSlice | VOR | VORTimeSlice | AngleIndication | AngleIndicationTimeSlice | DistanceIndication | DistanceIndicationTimeSlice | DesignatedPoint | DesignatedPointTimeSlice | SignificantPointInAirspace | SignificantPointInAirspaceTimeSlice | AeronauticalGroundLight | AeronauticalGroundLightTimeSlice | ObstacleArea | ObstacleAreaTimeSlice | VerticalStructure | VerticalStructureTimeSlice | OrganisationAuthority | OrganisationAuthorityTimeSlice | Unit | UnitTimeSlice | InstrumentApproachProcedure | InstrumentApproachProcedureTimeSlice | TerminalArrivalArea | TerminalArrivalAreaTimeSlice | CirclingArea | CirclingAreaTimeSlice | StandardInstrumentArrival | StandardInstrumentArrivalTimeSlice | NavigationArea | NavigationAreaTimeSlice | StandardInstrumentDeparture | StandardInstrumentDepartureTimeSlice | SafeAltitudeArea | SafeAltitudeAreaTimeSlice | ArrivalFeederLeg | ArrivalFeederLegTimeSlice | ArrivalLeg | ArrivalLegTimeSlice | DepartureLeg | DepartureLegTimeSlice | FinalLeg | FinalLegTimeSlice | InitialLeg | InitialLegTimeSlice | IntermediateLeg | IntermediateLegTimeSlice | MissedApproachLeg | MissedApproachLegTimeSlice | NavigationAreaRestriction | NavigationAreaRestrictionTimeSlice | ProcedureDME | ProcedureDMETimeSlice | ChangeOverPoint | ChangeOverPointTimeSlice | Route | RouteTimeSlice | RouteDME | RouteDMETimeSlice | RouteSegment | RouteSegmentTimeSlice | AirspaceBorderCrossing | AirspaceBorderCrossingTimeSlice | FlightRestriction | FlightRestrictionTimeSlice | RulesProcedures | RulesProceduresTimeSlice | AircraftGroundService | AircraftGroundServiceTimeSlice | AirportClearanceService | AirportClearanceServiceTimeSlice | AirportSuppliesService | AirportSuppliesServiceTimeSlice | AirTrafficControlService | AirTrafficControlServiceTimeSlice | AirTrafficManagementService | AirTrafficManagementServiceTimeSlice | FireFightingService | FireFightingServiceTimeSlice | GroundTrafficControlService | GroundTrafficControlServiceTimeSlice | InformationService | InformationServiceTimeSlice | PassengerService | PassengerServiceTimeSlice | PilotControlledLighting | PilotControlledLightingTimeSlice | RadioCommunicationChannel | RadioCommunicationChannelTimeSlice | SearchRescueService | SearchRescueServiceTimeSlice | RadioFrequencyArea | RadioFrequencyAreaTimeSlice | SpecialDate | SpecialDateTimeSlice | StandardLevelColumn | StandardLevelColumnTimeSlice | StandardLevelSector | StandardLevelSectorTimeSlice | StandardLevelTable | StandardLevelTableTimeSlice | HoldingAssessment | HoldingAssessmentTimeSlice | PrecisionApproachRadar | PrecisionApproachRadarTimeSlice | PrimarySurveillanceRadar | PrimarySurveillanceRadarTimeSlice | RadarSystem | RadarSystemTimeSlice | SecondarySurveillanceRadar | SecondarySurveillanceRadarTimeSlice | AIXMBasicMessage | Event | EventTimeSlice)[];
+  readonly AbstractObject?: readonly (Definition | Dictionary | UnitDefinition | BaseUnit | DerivedUnit | ConventionalUnit | Envelope | Point | LineString | Polygon | LinearRing | Curve | OrientableCurve | LineStringSegment | ArcString | Arc | Circle | ArcStringByBulge | ArcByBulge | ArcByCenterPoint | CircleByCenterPoint | CubicSpline | BSpline | Bezier | OffsetCurve | AffinePlacement | Clothoid | GeodesicString | Geodesic | Surface | OrientableSurface | Ring | PolyhedralSurface | TriangulatedSurface | Tin | Solid | Shell | MultiGeometry | MultiPoint | MultiCurve | MultiSurface | MultiSolid | GeometricComplex | CompositeCurve | CompositeSurface | CompositeSolid | Node | Edge | Face | TopoSolid | TopoComplex | TimeInstant | TimePeriod | EnvelopeWithTimePeriod | BooleanElement | BooleanElementNil | BooleanList | Category | CategoryNil | CategoryList | Count | CountNil | CountList | Quantity | QuantityNil | QuantityList | CompositeValue | ValueArray | CategoryExtent | CountExtent | QuantityExtent | Grid | RectifiedGrid | DataBlock | File | CoverageFunction | CoverageMappingRule | GridFunction | MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | CoordinateSystemAxis | EllipsoidalCS | CartesianCS | VerticalCS | TimeCS | LinearCS | UserDefinedCS | SphericalCS | PolarCS | CylindricalCS | AffineCS | GeodeticDatum | EllipsoidElement | PrimeMeridianElement | EngineeringDatum | ImageDatum | VerticalDatum | TemporalDatum | ConcatenatedOperation | PassThroughOperation | Conversion | Transformation | ParameterValueElement | ParameterValueGroup | OperationMethod | OperationParameterElement | OperationParameterGroup | CompoundCRS | GeodeticCRS | VerticalCRS | ProjectedCRS | DerivedCRS | EngineeringCRS | ImageCRS | TemporalCRS | Observation | DirectedObservation | DirectedObservationAtDistance | TimeTopologyComplex | TimeNode | TimeEdge | TimeReferenceSystem | TimeCoordinateSystem | TimeCalendar | TimeClock | TimeOrdinalReferenceSystem | TemporalCS | ObliqueCartesianCS | GeographicCRS | GeocentricCRS | Bag | ArrayElement | GenericMetaData | FeatureCollection | DefinitionCollection | DefinitionProxy | MovingObjectStatus | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AerialRefuellingTimeSlice | AirportHeliport | AirportHeliportTimeSlice | AirportHeliportCollocation | AirportHeliportCollocationTimeSlice | AirportHotSpot | AirportHotSpotTimeSlice | AltimeterSource | AltimeterSourceTimeSlice | NonMovementArea | NonMovementAreaTimeSlice | SurveyControlPoint | SurveyControlPointTimeSlice | WorkArea | WorkAreaTimeSlice | AircraftStand | AircraftStandTimeSlice | Apron | ApronTimeSlice | ApronElement | ApronElementTimeSlice | DeicingArea | DeicingAreaTimeSlice | PassengerLoadingBridge | PassengerLoadingBridgeTimeSlice | Road | RoadTimeSlice | TouchDownLiftOff | TouchDownLiftOffTimeSlice | TouchDownLiftOffSafeArea | TouchDownLiftOffSafeAreaTimeSlice | ApproachLightingSystem | ApproachLightingSystemTimeSlice | ApronLightSystem | ApronLightSystemTimeSlice | GuidanceLineLightSystem | GuidanceLineLightSystemTimeSlice | RunwayDirectionLightSystem | RunwayDirectionLightSystemTimeSlice | RunwayProtectAreaLightSystem | RunwayProtectAreaLightSystemTimeSlice | TaxiHoldingPositionLightSystem | TaxiHoldingPositionLightSystemTimeSlice | TaxiwayLightSystem | TaxiwayLightSystemTimeSlice | TouchDownLiftOffLightSystem | TouchDownLiftOffLightSystemTimeSlice | AirportProtectionAreaMarking | AirportProtectionAreaMarkingTimeSlice | ApronMarking | ApronMarkingTimeSlice | DeicingAreaMarking | DeicingAreaMarkingTimeSlice | GuidanceLineMarking | GuidanceLineMarkingTimeSlice | RunwayMarking | RunwayMarkingTimeSlice | StandMarking | StandMarkingTimeSlice | TaxiHoldingPositionMarking | TaxiHoldingPositionMarkingTimeSlice | TaxiwayMarking | TaxiwayMarkingTimeSlice | TouchDownLiftOffMarking | TouchDownLiftOffMarkingTimeSlice | ArrestingGear | ArrestingGearTimeSlice | Runway | RunwayTimeSlice | RunwayBlastPad | RunwayBlastPadTimeSlice | RunwayCentrelinePoint | RunwayCentrelinePointTimeSlice | RunwayDirection | RunwayDirectionTimeSlice | RunwayElement | RunwayElementTimeSlice | RunwayProtectArea | RunwayProtectAreaTimeSlice | RunwayVisualRange | RunwayVisualRangeTimeSlice | VisualGlideSlopeIndicator | VisualGlideSlopeIndicatorTimeSlice | FloatingDockSite | FloatingDockSiteTimeSlice | MarkingBuoy | MarkingBuoyTimeSlice | SeaplaneLandingArea | SeaplaneLandingAreaTimeSlice | SeaplaneRampSite | SeaplaneRampSiteTimeSlice | GuidanceLine | GuidanceLineTimeSlice | TaxiHoldingPosition | TaxiHoldingPositionTimeSlice | Taxiway | TaxiwayTimeSlice | TaxiwayElement | TaxiwayElementTimeSlice | Airspace | AirspaceTimeSlice | AuthorityForAirspace | AuthorityForAirspaceTimeSlice | GeoBorder | GeoBorderTimeSlice | CurveElement | ElevatedCurve | ElevatedPoint | ElevatedSurface | PointElement | SurfaceElement | HoldingPattern | HoldingPatternTimeSlice | UnplannedHolding | UnplannedHoldingTimeSlice | Azimuth | AzimuthTimeSlice | CheckpointINS | CheckpointINSTimeSlice | CheckpointVOR | CheckpointVORTimeSlice | DirectionFinder | DirectionFinderTimeSlice | DME | DMETimeSlice | Elevation | ElevationTimeSlice | Glidepath | GlidepathTimeSlice | Localizer | LocalizerTimeSlice | MarkerBeacon | MarkerBeaconTimeSlice | Navaid | NavaidTimeSlice | NDB | NDBTimeSlice | SDF | SDFTimeSlice | SpecialNavigationStation | SpecialNavigationStationTimeSlice | SpecialNavigationSystem | SpecialNavigationSystemTimeSlice | TACAN | TACANTimeSlice | VOR | VORTimeSlice | AngleIndication | AngleIndicationTimeSlice | DistanceIndication | DistanceIndicationTimeSlice | DesignatedPoint | DesignatedPointTimeSlice | SignificantPointInAirspace | SignificantPointInAirspaceTimeSlice | AeronauticalGroundLight | AeronauticalGroundLightTimeSlice | ObstacleArea | ObstacleAreaTimeSlice | VerticalStructure | VerticalStructureTimeSlice | OrganisationAuthority | OrganisationAuthorityTimeSlice | Unit | UnitTimeSlice | InstrumentApproachProcedure | InstrumentApproachProcedureTimeSlice | TerminalArrivalArea | TerminalArrivalAreaTimeSlice | CirclingArea | CirclingAreaTimeSlice | StandardInstrumentArrival | StandardInstrumentArrivalTimeSlice | NavigationArea | NavigationAreaTimeSlice | StandardInstrumentDeparture | StandardInstrumentDepartureTimeSlice | SafeAltitudeArea | SafeAltitudeAreaTimeSlice | ArrivalFeederLeg | ArrivalFeederLegTimeSlice | ArrivalLeg | ArrivalLegTimeSlice | DepartureLeg | DepartureLegTimeSlice | FinalLeg | FinalLegTimeSlice | InitialLeg | InitialLegTimeSlice | IntermediateLeg | IntermediateLegTimeSlice | MissedApproachLeg | MissedApproachLegTimeSlice | NavigationAreaRestriction | NavigationAreaRestrictionTimeSlice | ProcedureDME | ProcedureDMETimeSlice | ChangeOverPoint | ChangeOverPointTimeSlice | Route | RouteTimeSlice | RouteDME | RouteDMETimeSlice | RouteSegment | RouteSegmentTimeSlice | AirspaceBorderCrossing | AirspaceBorderCrossingTimeSlice | FlightRestriction | FlightRestrictionTimeSlice | RulesProcedures | RulesProceduresTimeSlice | AircraftGroundService | AircraftGroundServiceTimeSlice | AirportClearanceService | AirportClearanceServiceTimeSlice | AirportSuppliesService | AirportSuppliesServiceTimeSlice | AirTrafficControlService | AirTrafficControlServiceTimeSlice | AirTrafficManagementService | AirTrafficManagementServiceTimeSlice | FireFightingService | FireFightingServiceTimeSlice | GroundTrafficControlService | GroundTrafficControlServiceTimeSlice | InformationService | InformationServiceTimeSlice | PassengerService | PassengerServiceTimeSlice | PilotControlledLighting | PilotControlledLightingTimeSlice | RadioCommunicationChannel | RadioCommunicationChannelTimeSlice | SearchRescueService | SearchRescueServiceTimeSlice | RadioFrequencyArea | RadioFrequencyAreaTimeSlice | SpecialDate | SpecialDateTimeSlice | StandardLevelColumn | StandardLevelColumnTimeSlice | StandardLevelSector | StandardLevelSectorTimeSlice | StandardLevelTable | StandardLevelTableTimeSlice | HoldingAssessment | HoldingAssessmentTimeSlice | PrecisionApproachRadar | PrecisionApproachRadarTimeSlice | PrimarySurveillanceRadar | PrimarySurveillanceRadarTimeSlice | RadarSystem | RadarSystemTimeSlice | SecondarySurveillanceRadar | SecondarySurveillanceRadarTimeSlice | AIXMBasicMessage | Event | EventTimeSlice | EventElement | EventTimeSliceElement)[];
 }
 
 /**
@@ -20594,7 +20594,7 @@ export interface FeatureProperty extends FeaturePropertyType {
 }
 
 export interface FeatureArrayPropertyType {
-  readonly AbstractFeature?: readonly (MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event)[];
+  readonly AbstractFeature?: readonly (MultiPointCoverage | MultiCurveCoverage | MultiSurfaceCoverage | MultiSolidCoverage | GridCoverage | RectifiedGridCoverage | Observation | DirectedObservation | DirectedObservationAtDistance | FeatureCollection | DynamicFeature | DynamicFeatureCollection | AerialRefuelling | AirportHeliport | AirportHeliportCollocation | AirportHotSpot | AltimeterSource | NonMovementArea | SurveyControlPoint | WorkArea | AircraftStand | Apron | ApronElement | DeicingArea | PassengerLoadingBridge | Road | TouchDownLiftOff | TouchDownLiftOffSafeArea | ApproachLightingSystem | ApronLightSystem | GuidanceLineLightSystem | RunwayDirectionLightSystem | RunwayProtectAreaLightSystem | TaxiHoldingPositionLightSystem | TaxiwayLightSystem | TouchDownLiftOffLightSystem | AirportProtectionAreaMarking | ApronMarking | DeicingAreaMarking | GuidanceLineMarking | RunwayMarking | StandMarking | TaxiHoldingPositionMarking | TaxiwayMarking | TouchDownLiftOffMarking | ArrestingGear | Runway | RunwayBlastPad | RunwayCentrelinePoint | RunwayDirection | RunwayElement | RunwayProtectArea | RunwayVisualRange | VisualGlideSlopeIndicator | FloatingDockSite | MarkingBuoy | SeaplaneLandingArea | SeaplaneRampSite | GuidanceLine | TaxiHoldingPosition | Taxiway | TaxiwayElement | Airspace | AuthorityForAirspace | GeoBorder | HoldingPattern | UnplannedHolding | Azimuth | CheckpointINS | CheckpointVOR | DirectionFinder | DME | Elevation | Glidepath | Localizer | MarkerBeacon | Navaid | NDB | SDF | SpecialNavigationStation | SpecialNavigationSystem | TACAN | VOR | AngleIndication | DistanceIndication | DesignatedPoint | SignificantPointInAirspace | AeronauticalGroundLight | ObstacleArea | VerticalStructure | OrganisationAuthority | Unit | InstrumentApproachProcedure | TerminalArrivalArea | CirclingArea | StandardInstrumentArrival | NavigationArea | StandardInstrumentDeparture | SafeAltitudeArea | ArrivalFeederLeg | ArrivalLeg | DepartureLeg | FinalLeg | InitialLeg | IntermediateLeg | MissedApproachLeg | NavigationAreaRestriction | ProcedureDME | ChangeOverPoint | Route | RouteDME | RouteSegment | AirspaceBorderCrossing | FlightRestriction | RulesProcedures | AircraftGroundService | AirportClearanceService | AirportSuppliesService | AirTrafficControlService | AirTrafficManagementService | FireFightingService | GroundTrafficControlService | InformationService | PassengerService | PilotControlledLighting | RadioCommunicationChannel | SearchRescueService | RadioFrequencyArea | SpecialDate | StandardLevelColumn | StandardLevelSector | StandardLevelTable | HoldingAssessment | PrecisionApproachRadar | PrimarySurveillanceRadar | RadarSystem | SecondarySurveillanceRadar | AIXMBasicMessage | Event | EventElement)[];
 }
 
 /**
@@ -21155,14 +21155,13 @@ export interface AerialRefuellingTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly AerialRefuellingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AerialRefuellingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AerialRefuellingExtension: AerialRefuellingExtensionType;
+  readonly AbstractAerialRefuellingExtension: AerialRefuellingExtension | AerialRefuellingExtensionElement;
 }
 
 /**
@@ -21433,14 +21432,13 @@ export interface AirportHeliportTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly AirportHeliportTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AirportHeliportTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportHeliportExtension: AirportHeliportExtensionType;
+  readonly AbstractAirportHeliportExtension: AirportHeliportExtension | AirportHeliportExtensionElement;
 }
 
 /**
@@ -21570,14 +21568,13 @@ export interface AirportHeliportCollocationTimeSliceType extends AbstractAIXMTim
   readonly extension?: readonly AirportHeliportCollocationTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AirportHeliportCollocationTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportHeliportCollocationExtension: AirportHeliportCollocationExtensionType;
+  readonly AbstractAirportHeliportCollocationExtension: AirportHeliportCollocationExtension | AirportHeliportCollocationExtensionElement;
 }
 
 export interface AirportHeliportProtectionAreaPropertyType {
@@ -21793,14 +21790,13 @@ export interface AirportHotSpotTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly AirportHotSpotTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AirportHotSpotTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportHotSpotExtension: AirportHotSpotExtensionType;
+  readonly AbstractAirportHotSpotExtension: AirportHotSpotExtension | AirportHotSpotExtensionElement;
 }
 
 export interface AltimeterSourcePropertyType {
@@ -21897,14 +21893,13 @@ export interface AltimeterSourceTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly AltimeterSourceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AltimeterSourceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AltimeterSourceExtension: AltimeterSourceExtensionType;
+  readonly AbstractAltimeterSourceExtension: AltimeterSourceExtension | AltimeterSourceExtensionElement;
 }
 
 /**
@@ -22095,14 +22090,13 @@ export interface NonMovementAreaTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly NonMovementAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface NonMovementAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly NonMovementAreaExtension: NonMovementAreaExtensionType;
+  readonly AbstractNonMovementAreaExtension: NonMovementAreaExtension | NonMovementAreaExtensionElement;
 }
 
 /**
@@ -22239,14 +22233,13 @@ export interface SurveyControlPointTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly SurveyControlPointTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SurveyControlPointTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SurveyControlPointExtension: SurveyControlPointExtensionType;
+  readonly AbstractSurveyControlPointExtension: SurveyControlPointExtension | SurveyControlPointExtensionElement;
 }
 
 export interface AbstractUsageConditionType extends AbstractAIXMObjectType {}
@@ -22351,14 +22344,13 @@ export interface WorkAreaTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly WorkAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface WorkAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly WorkAreaExtension: WorkAreaExtensionType;
+  readonly AbstractWorkAreaExtension: WorkAreaExtension | WorkAreaExtensionElement;
 }
 
 /**
@@ -22492,14 +22484,13 @@ export interface AircraftStandTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly AircraftStandTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AircraftStandTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AircraftStandExtension: AircraftStandExtensionType;
+  readonly AbstractAircraftStandExtension: AircraftStandExtension | AircraftStandExtensionElement;
 }
 
 export interface ApronPropertyType {
@@ -22599,14 +22590,13 @@ export interface ApronTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ApronTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ApronTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ApronExtension: ApronExtensionType;
+  readonly AbstractApronExtension: ApronExtension | ApronExtensionElement;
 }
 
 /**
@@ -22777,14 +22767,13 @@ export interface ApronElementTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ApronElementTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ApronElementTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ApronElementExtension: ApronElementExtensionType;
+  readonly AbstractApronElementExtension: ApronElementExtension | ApronElementExtensionElement;
 }
 
 export interface DeicingAreaPropertyType {
@@ -22884,14 +22873,13 @@ export interface DeicingAreaTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly DeicingAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface DeicingAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DeicingAreaExtension: DeicingAreaExtensionType;
+  readonly AbstractDeicingAreaExtension: DeicingAreaExtension | DeicingAreaExtensionElement;
 }
 
 export interface PassengerLoadingBridgePropertyType {
@@ -22988,14 +22976,13 @@ export interface PassengerLoadingBridgeTimeSliceType extends AbstractAIXMTimeSli
   readonly extension?: readonly PassengerLoadingBridgeTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface PassengerLoadingBridgeTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly PassengerLoadingBridgeExtension: PassengerLoadingBridgeExtensionType;
+  readonly AbstractPassengerLoadingBridgeExtension: PassengerLoadingBridgeExtension | PassengerLoadingBridgeExtensionElement;
 }
 
 export interface RoadPropertyType {
@@ -23097,14 +23084,13 @@ export interface RoadTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RoadTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RoadTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RoadExtension: RoadExtensionType;
+  readonly AbstractRoadExtension: RoadExtension | RoadExtensionElement;
 }
 
 export interface TouchDownLiftOffPropertyType {
@@ -23211,14 +23197,13 @@ export interface TouchDownLiftOffTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly TouchDownLiftOffTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface TouchDownLiftOffTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TouchDownLiftOffExtension: TouchDownLiftOffExtensionType;
+  readonly AbstractTouchDownLiftOffExtension: TouchDownLiftOffExtension | TouchDownLiftOffExtensionElement;
 }
 
 export interface TouchDownLiftOffSafeAreaPropertyType {
@@ -23319,14 +23304,15 @@ export interface TouchDownLiftOffSafeAreaTimeSliceType extends AbstractAIXMTimeS
   readonly extension?: readonly TouchDownLiftOffSafeAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TouchDownLiftOffSafeAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TouchDownLiftOffSafeAreaExtension?: TouchDownLiftOffSafeAreaExtensionType;
+  readonly AbstractTouchDownLiftOffSafeAreaExtension?: TouchDownLiftOffSafeAreaExtension | TouchDownLiftOffSafeAreaExtensionElement;
+  readonly AirportHeliportProtectionAreaExtension?: AirportHeliportProtectionAreaExtensionType;
 }
 
 export interface ApproachLightingSystemPropertyType {
@@ -23431,14 +23417,15 @@ export interface ApproachLightingSystemTimeSliceType extends AbstractAIXMTimeSli
   readonly extension?: readonly ApproachLightingSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ApproachLightingSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ApproachLightingSystemExtension?: ApproachLightingSystemExtensionType;
+  readonly AbstractApproachLightingSystemExtension?: ApproachLightingSystemExtension | ApproachLightingSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface ApronLightSystemPropertyType {
@@ -23539,14 +23526,15 @@ export interface ApronLightSystemTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly ApronLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ApronLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ApronLightSystemExtension?: ApronLightSystemExtensionType;
+  readonly AbstractApronLightSystemExtension?: ApronLightSystemExtension | ApronLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 /**
@@ -23730,14 +23718,15 @@ export interface GuidanceLineLightSystemTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly GuidanceLineLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface GuidanceLineLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GuidanceLineLightSystemExtension?: GuidanceLineLightSystemExtensionType;
+  readonly AbstractGuidanceLineLightSystemExtension?: GuidanceLineLightSystemExtension | GuidanceLineLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 /**
@@ -23869,14 +23858,15 @@ export interface RunwayDirectionLightSystemTimeSliceType extends AbstractAIXMTim
   readonly extension?: readonly RunwayDirectionLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface RunwayDirectionLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayDirectionLightSystemExtension?: RunwayDirectionLightSystemExtensionType;
+  readonly AbstractRunwayDirectionLightSystemExtension?: RunwayDirectionLightSystemExtension | RunwayDirectionLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface RunwayProtectAreaLightSystemPropertyType {
@@ -23977,14 +23967,15 @@ export interface RunwayProtectAreaLightSystemTimeSliceType extends AbstractAIXMT
   readonly extension?: readonly RunwayProtectAreaLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface RunwayProtectAreaLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayProtectAreaLightSystemExtension?: RunwayProtectAreaLightSystemExtensionType;
+  readonly AbstractRunwayProtectAreaLightSystemExtension?: RunwayProtectAreaLightSystemExtension | RunwayProtectAreaLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface TaxiHoldingPositionLightSystemPropertyType {
@@ -24085,14 +24076,15 @@ export interface TaxiHoldingPositionLightSystemTimeSliceType extends AbstractAIX
   readonly extension?: readonly TaxiHoldingPositionLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TaxiHoldingPositionLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiHoldingPositionLightSystemExtension?: TaxiHoldingPositionLightSystemExtensionType;
+  readonly AbstractTaxiHoldingPositionLightSystemExtension?: TaxiHoldingPositionLightSystemExtension | TaxiHoldingPositionLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface TaxiwayLightSystemPropertyType {
@@ -24193,14 +24185,15 @@ export interface TaxiwayLightSystemTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly TaxiwayLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TaxiwayLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiwayLightSystemExtension?: TaxiwayLightSystemExtensionType;
+  readonly AbstractTaxiwayLightSystemExtension?: TaxiwayLightSystemExtension | TaxiwayLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface TouchDownLiftOffLightSystemPropertyType {
@@ -24301,14 +24294,15 @@ export interface TouchDownLiftOffLightSystemTimeSliceType extends AbstractAIXMTi
   readonly extension?: readonly TouchDownLiftOffLightSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TouchDownLiftOffLightSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TouchDownLiftOffLightSystemExtension?: TouchDownLiftOffLightSystemExtensionType;
+  readonly AbstractTouchDownLiftOffLightSystemExtension?: TouchDownLiftOffLightSystemExtension | TouchDownLiftOffLightSystemExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface AirportProtectionAreaMarkingPropertyType {
@@ -24407,14 +24401,15 @@ export interface AirportProtectionAreaMarkingTimeSliceType extends AbstractAIXMT
   readonly extension?: readonly AirportProtectionAreaMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AirportProtectionAreaMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportProtectionAreaMarkingExtension?: AirportProtectionAreaMarkingExtensionType;
+  readonly AbstractAirportProtectionAreaMarkingExtension?: AirportProtectionAreaMarkingExtension | AirportProtectionAreaMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface ApronMarkingPropertyType {
@@ -24513,14 +24508,15 @@ export interface ApronMarkingTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ApronMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ApronMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ApronMarkingExtension?: ApronMarkingExtensionType;
+  readonly AbstractApronMarkingExtension?: ApronMarkingExtension | ApronMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface DeicingAreaMarkingPropertyType {
@@ -24618,14 +24614,15 @@ export interface DeicingAreaMarkingTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly DeicingAreaMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface DeicingAreaMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DeicingAreaMarkingExtension?: DeicingAreaMarkingExtensionType;
+  readonly AbstractDeicingAreaMarkingExtension?: DeicingAreaMarkingExtension | DeicingAreaMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface GuidanceLineMarkingPropertyType {
@@ -24723,14 +24720,15 @@ export interface GuidanceLineMarkingTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly GuidanceLineMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface GuidanceLineMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GuidanceLineMarkingExtension?: GuidanceLineMarkingExtensionType;
+  readonly AbstractGuidanceLineMarkingExtension?: GuidanceLineMarkingExtension | GuidanceLineMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface MarkingPropertyType {
@@ -24915,14 +24913,15 @@ export interface RunwayMarkingTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RunwayMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface RunwayMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayMarkingExtension?: RunwayMarkingExtensionType;
+  readonly AbstractRunwayMarkingExtension?: RunwayMarkingExtension | RunwayMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface StandMarkingPropertyType {
@@ -25020,14 +25019,15 @@ export interface StandMarkingTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly StandMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface StandMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandMarkingExtension?: StandMarkingExtensionType;
+  readonly AbstractStandMarkingExtension?: StandMarkingExtension | StandMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface TaxiHoldingPositionMarkingPropertyType {
@@ -25125,14 +25125,15 @@ export interface TaxiHoldingPositionMarkingTimeSliceType extends AbstractAIXMTim
   readonly extension?: readonly TaxiHoldingPositionMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TaxiHoldingPositionMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiHoldingPositionMarkingExtension?: TaxiHoldingPositionMarkingExtensionType;
+  readonly AbstractTaxiHoldingPositionMarkingExtension?: TaxiHoldingPositionMarkingExtension | TaxiHoldingPositionMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface TaxiwayMarkingPropertyType {
@@ -25232,14 +25233,15 @@ export interface TaxiwayMarkingTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly TaxiwayMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TaxiwayMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiwayMarkingExtension?: TaxiwayMarkingExtensionType;
+  readonly AbstractTaxiwayMarkingExtension?: TaxiwayMarkingExtension | TaxiwayMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface TouchDownLiftOffMarkingPropertyType {
@@ -25338,14 +25340,15 @@ export interface TouchDownLiftOffMarkingTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly TouchDownLiftOffMarkingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TouchDownLiftOffMarkingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TouchDownLiftOffMarkingExtension?: TouchDownLiftOffMarkingExtensionType;
+  readonly AbstractTouchDownLiftOffMarkingExtension?: TouchDownLiftOffMarkingExtension | TouchDownLiftOffMarkingExtensionElement;
+  readonly MarkingExtension?: MarkingExtensionType;
 }
 
 export interface ArrestingGearPropertyType {
@@ -25451,14 +25454,13 @@ export interface ArrestingGearTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ArrestingGearTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ArrestingGearTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ArrestingGearExtension: ArrestingGearExtensionType;
+  readonly AbstractArrestingGearExtension: ArrestingGearExtension | ArrestingGearExtensionElement;
 }
 
 /**
@@ -25665,14 +25667,13 @@ export interface RunwayTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RunwayTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayExtension: RunwayExtensionType;
+  readonly AbstractRunwayExtension: RunwayExtension | RunwayExtensionElement;
 }
 
 export interface RunwayBlastPadPropertyType {
@@ -25771,14 +25772,13 @@ export interface RunwayBlastPadTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RunwayBlastPadTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayBlastPadTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayBlastPadExtension: RunwayBlastPadExtensionType;
+  readonly AbstractRunwayBlastPadExtension: RunwayBlastPadExtension | RunwayBlastPadExtensionElement;
 }
 
 export interface RunwayCentrelinePointPropertyType {
@@ -25878,14 +25878,13 @@ export interface RunwayCentrelinePointTimeSliceType extends AbstractAIXMTimeSlic
   readonly extension?: readonly RunwayCentrelinePointTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayCentrelinePointTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayCentrelinePointExtension: RunwayCentrelinePointExtensionType;
+  readonly AbstractRunwayCentrelinePointExtension: RunwayCentrelinePointExtension | RunwayCentrelinePointExtensionElement;
 }
 
 /**
@@ -26056,14 +26055,13 @@ export interface RunwayDirectionTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly RunwayDirectionTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayDirectionTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayDirectionExtension: RunwayDirectionExtensionType;
+  readonly AbstractRunwayDirectionExtension: RunwayDirectionExtension | RunwayDirectionExtensionElement;
 }
 
 export interface RunwayElementPropertyType {
@@ -26165,14 +26163,13 @@ export interface RunwayElementTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RunwayElementTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayElementTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayElementExtension: RunwayElementExtensionType;
+  readonly AbstractRunwayElementExtension: RunwayElementExtension | RunwayElementExtensionElement;
 }
 
 export interface RunwayProtectAreaPropertyType {
@@ -26275,14 +26272,15 @@ export interface RunwayProtectAreaTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly RunwayProtectAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface RunwayProtectAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayProtectAreaExtension?: RunwayProtectAreaExtensionType;
+  readonly AbstractRunwayProtectAreaExtension?: RunwayProtectAreaExtension | RunwayProtectAreaExtensionElement;
+  readonly AirportHeliportProtectionAreaExtension?: AirportHeliportProtectionAreaExtensionType;
 }
 
 export interface RunwayVisualRangePropertyType {
@@ -26379,14 +26377,13 @@ export interface RunwayVisualRangeTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly RunwayVisualRangeTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RunwayVisualRangeTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RunwayVisualRangeExtension: RunwayVisualRangeExtensionType;
+  readonly AbstractRunwayVisualRangeExtension: RunwayVisualRangeExtension | RunwayVisualRangeExtensionElement;
 }
 
 export interface VisualGlideSlopeIndicatorPropertyType {
@@ -26492,14 +26489,15 @@ export interface VisualGlideSlopeIndicatorTimeSliceType extends AbstractAIXMTime
   readonly extension?: readonly VisualGlideSlopeIndicatorTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface VisualGlideSlopeIndicatorTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly VisualGlideSlopeIndicatorExtension?: VisualGlideSlopeIndicatorExtensionType;
+  readonly AbstractVisualGlideSlopeIndicatorExtension?: VisualGlideSlopeIndicatorExtension | VisualGlideSlopeIndicatorExtensionElement;
+  readonly GroundLightSystemExtension?: GroundLightSystemExtensionType;
 }
 
 export interface FloatingDockSitePropertyType {
@@ -26594,14 +26592,13 @@ export interface FloatingDockSiteTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly FloatingDockSiteTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface FloatingDockSiteTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly FloatingDockSiteExtension: FloatingDockSiteExtensionType;
+  readonly AbstractFloatingDockSiteExtension: FloatingDockSiteExtension | FloatingDockSiteExtensionElement;
 }
 
 export interface MarkingBuoyPropertyType {
@@ -26700,14 +26697,13 @@ export interface MarkingBuoyTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly MarkingBuoyTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface MarkingBuoyTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly MarkingBuoyExtension: MarkingBuoyExtensionType;
+  readonly AbstractMarkingBuoyExtension: MarkingBuoyExtension | MarkingBuoyExtensionElement;
 }
 
 export interface SeaplaneLandingAreaPropertyType {
@@ -26805,14 +26801,13 @@ export interface SeaplaneLandingAreaTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly SeaplaneLandingAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SeaplaneLandingAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SeaplaneLandingAreaExtension: SeaplaneLandingAreaExtensionType;
+  readonly AbstractSeaplaneLandingAreaExtension: SeaplaneLandingAreaExtension | SeaplaneLandingAreaExtensionElement;
 }
 
 export interface SeaplaneRampSitePropertyType {
@@ -26908,14 +26903,13 @@ export interface SeaplaneRampSiteTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly SeaplaneRampSiteTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SeaplaneRampSiteTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SeaplaneRampSiteExtension: SeaplaneRampSiteExtensionType;
+  readonly AbstractSeaplaneRampSiteExtension: SeaplaneRampSiteExtension | SeaplaneRampSiteExtensionElement;
 }
 
 /**
@@ -27378,14 +27372,13 @@ export interface GuidanceLineTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly GuidanceLineTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface GuidanceLineTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GuidanceLineExtension: GuidanceLineExtensionType;
+  readonly AbstractGuidanceLineExtension: GuidanceLineExtension | GuidanceLineExtensionElement;
 }
 
 export interface TaxiHoldingPositionPropertyType {
@@ -27484,14 +27477,13 @@ export interface TaxiHoldingPositionTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly TaxiHoldingPositionTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface TaxiHoldingPositionTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiHoldingPositionExtension: TaxiHoldingPositionExtensionType;
+  readonly AbstractTaxiHoldingPositionExtension: TaxiHoldingPositionExtension | TaxiHoldingPositionExtensionElement;
 }
 
 export interface TaxiwayPropertyType {
@@ -27595,14 +27587,13 @@ export interface TaxiwayTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly TaxiwayTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface TaxiwayTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiwayExtension: TaxiwayExtensionType;
+  readonly AbstractTaxiwayExtension: TaxiwayExtension | TaxiwayExtensionElement;
 }
 
 export interface TaxiwayElementPropertyType {
@@ -27704,14 +27695,13 @@ export interface TaxiwayElementTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly TaxiwayElementTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface TaxiwayElementTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TaxiwayElementExtension: TaxiwayElementExtensionType;
+  readonly AbstractTaxiwayElementExtension: TaxiwayElementExtension | TaxiwayElementExtensionElement;
 }
 
 export interface AirspacePropertyType {
@@ -27816,14 +27806,13 @@ export interface AirspaceTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly AirspaceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AirspaceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirspaceExtension: AirspaceExtensionType;
+  readonly AbstractAirspaceExtension: AirspaceExtension | AirspaceExtensionElement;
 }
 
 /**
@@ -28088,14 +28077,13 @@ export interface AuthorityForAirspaceTimeSliceType extends AbstractAIXMTimeSlice
   readonly extension?: readonly AuthorityForAirspaceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AuthorityForAirspaceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AuthorityForAirspaceExtension: AuthorityForAirspaceExtensionType;
+  readonly AbstractAuthorityForAirspaceExtension: AuthorityForAirspaceExtension | AuthorityForAirspaceExtensionElement;
 }
 
 export interface GeoBorderPropertyType {
@@ -28192,14 +28180,13 @@ export interface GeoBorderTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly GeoBorderTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface GeoBorderTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GeoBorderExtension: GeoBorderExtensionType;
+  readonly AbstractGeoBorderExtension: GeoBorderExtension | GeoBorderExtensionElement;
 }
 
 /**
@@ -28460,14 +28447,13 @@ export interface HoldingPatternTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly HoldingPatternTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface HoldingPatternTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly HoldingPatternExtension: HoldingPatternExtensionType;
+  readonly AbstractHoldingPatternExtension: HoldingPatternExtension | HoldingPatternExtensionElement;
 }
 
 /**
@@ -28624,14 +28610,13 @@ export interface UnplannedHoldingTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly UnplannedHoldingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface UnplannedHoldingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly UnplannedHoldingExtension: UnplannedHoldingExtensionType;
+  readonly AbstractUnplannedHoldingExtension: UnplannedHoldingExtension | UnplannedHoldingExtensionElement;
 }
 
 /**
@@ -28836,14 +28821,15 @@ export interface AzimuthTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly AzimuthTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AzimuthTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AzimuthExtension?: AzimuthExtensionType;
+  readonly AbstractAzimuthExtension?: AzimuthExtension | AzimuthExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface CheckpointINSPropertyType {
@@ -28947,14 +28933,15 @@ export interface CheckpointINSTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly CheckpointINSTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface CheckpointINSTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly CheckpointINSExtension?: CheckpointINSExtensionType;
+  readonly AbstractCheckpointINSExtension?: CheckpointINSExtension | CheckpointINSExtensionElement;
+  readonly NavigationSystemCheckpointExtension?: NavigationSystemCheckpointExtensionType;
 }
 
 export interface CheckpointVORPropertyType {
@@ -29059,14 +29046,15 @@ export interface CheckpointVORTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly CheckpointVORTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface CheckpointVORTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly CheckpointVORExtension?: CheckpointVORExtensionType;
+  readonly AbstractCheckpointVORExtension?: CheckpointVORExtension | CheckpointVORExtensionElement;
+  readonly NavigationSystemCheckpointExtension?: NavigationSystemCheckpointExtensionType;
 }
 
 export interface DirectionFinderPropertyType {
@@ -29174,14 +29162,15 @@ export interface DirectionFinderTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly DirectionFinderTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface DirectionFinderTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DirectionFinderExtension?: DirectionFinderExtensionType;
+  readonly AbstractDirectionFinderExtension?: DirectionFinderExtension | DirectionFinderExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface DMEPropertyType {
@@ -29291,14 +29280,15 @@ export interface DMETimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly DMETimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface DMETimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DMEExtension?: DMEExtensionType;
+  readonly AbstractDMEExtension?: DMEExtension | DMEExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface ElevationPropertyType {
@@ -29408,14 +29398,15 @@ export interface ElevationTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ElevationTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ElevationTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ElevationExtension?: ElevationExtensionType;
+  readonly AbstractElevationExtension?: ElevationExtension | ElevationExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface GlidepathPropertyType {
@@ -29526,14 +29517,15 @@ export interface GlidepathTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly GlidepathTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface GlidepathTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GlidepathExtension?: GlidepathExtensionType;
+  readonly AbstractGlidepathExtension?: GlidepathExtension | GlidepathExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface LocalizerPropertyType {
@@ -29648,14 +29640,15 @@ export interface LocalizerTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly LocalizerTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface LocalizerTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly LocalizerExtension?: LocalizerExtensionType;
+  readonly AbstractLocalizerExtension?: LocalizerExtension | LocalizerExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface MarkerBeaconPropertyType {
@@ -29765,14 +29758,15 @@ export interface MarkerBeaconTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly MarkerBeaconTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface MarkerBeaconTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly MarkerBeaconExtension?: MarkerBeaconExtensionType;
+  readonly AbstractMarkerBeaconExtension?: MarkerBeaconExtension | MarkerBeaconExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface NavaidPropertyType {
@@ -29880,14 +29874,13 @@ export interface NavaidTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly NavaidTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface NavaidTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly NavaidExtension: NavaidExtensionType;
+  readonly AbstractNavaidExtension: NavaidExtension | NavaidExtensionElement;
 }
 
 /**
@@ -30197,14 +30190,15 @@ export interface NDBTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly NDBTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface NDBTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly NDBExtension?: NDBExtensionType;
+  readonly AbstractNDBExtension?: NDBExtension | NDBExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface SDFPropertyType {
@@ -30313,14 +30307,15 @@ export interface SDFTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly SDFTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface SDFTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SDFExtension?: SDFExtensionType;
+  readonly AbstractSDFExtension?: SDFExtension | SDFExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface SpecialNavigationStationPropertyType {
@@ -30422,14 +30417,13 @@ export interface SpecialNavigationStationTimeSliceType extends AbstractAIXMTimeS
   readonly extension?: readonly SpecialNavigationStationTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SpecialNavigationStationTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SpecialNavigationStationExtension: SpecialNavigationStationExtensionType;
+  readonly AbstractSpecialNavigationStationExtension: SpecialNavigationStationExtension | SpecialNavigationStationExtensionElement;
 }
 
 /**
@@ -30558,14 +30552,13 @@ export interface SpecialNavigationSystemTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly SpecialNavigationSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SpecialNavigationSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SpecialNavigationSystemExtension: SpecialNavigationSystemExtensionType;
+  readonly AbstractSpecialNavigationSystemExtension: SpecialNavigationSystemExtension | SpecialNavigationSystemExtensionElement;
 }
 
 export interface TACANPropertyType {
@@ -30673,14 +30666,15 @@ export interface TACANTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly TACANTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface TACANTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TACANExtension?: TACANExtensionType;
+  readonly AbstractTACANExtension?: TACANExtension | TACANExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface VORPropertyType {
@@ -30790,14 +30784,15 @@ export interface VORTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly VORTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface VORTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly VORExtension?: VORExtensionType;
+  readonly AbstractVORExtension?: VORExtension | VORExtensionElement;
+  readonly NavaidEquipmentExtension?: NavaidEquipmentExtensionType;
 }
 
 export interface AngleIndicationPropertyType {
@@ -30904,14 +30899,13 @@ export interface AngleIndicationTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly AngleIndicationTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AngleIndicationTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AngleIndicationExtension: AngleIndicationExtensionType;
+  readonly AbstractAngleIndicationExtension: AngleIndicationExtension | AngleIndicationExtensionElement;
 }
 
 /**
@@ -31045,14 +31039,13 @@ export interface DistanceIndicationTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly DistanceIndicationTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface DistanceIndicationTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DistanceIndicationExtension: DistanceIndicationExtensionType;
+  readonly AbstractDistanceIndicationExtension: DistanceIndicationExtension | DistanceIndicationExtensionElement;
 }
 
 /**
@@ -31282,14 +31275,13 @@ export interface DesignatedPointTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly DesignatedPointTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface DesignatedPointTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DesignatedPointExtension: DesignatedPointExtensionType;
+  readonly AbstractDesignatedPointExtension: DesignatedPointExtension | DesignatedPointExtensionElement;
 }
 
 export interface SignificantPointInAirspacePropertyType {
@@ -31392,14 +31384,13 @@ export interface SignificantPointInAirspaceTimeSliceType extends AbstractAIXMTim
   readonly extension?: readonly SignificantPointInAirspaceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SignificantPointInAirspaceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SignificantPointInAirspaceExtension: SignificantPointInAirspaceExtensionType;
+  readonly AbstractSignificantPointInAirspaceExtension: SignificantPointInAirspaceExtension | SignificantPointInAirspaceExtensionElement;
 }
 
 export interface AeronauticalGroundLightPropertyType {
@@ -31500,14 +31491,13 @@ export interface AeronauticalGroundLightTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly AeronauticalGroundLightTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AeronauticalGroundLightTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AeronauticalGroundLightExtension: AeronauticalGroundLightExtensionType;
+  readonly AbstractAeronauticalGroundLightExtension: AeronauticalGroundLightExtension | AeronauticalGroundLightExtensionElement;
 }
 
 /**
@@ -31666,14 +31656,13 @@ export interface ObstacleAreaTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ObstacleAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ObstacleAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ObstacleAreaExtension: ObstacleAreaExtensionType;
+  readonly AbstractObstacleAreaExtension: ObstacleAreaExtension | ObstacleAreaExtensionElement;
 }
 
 export interface VerticalStructurePropertyType {
@@ -31787,14 +31776,13 @@ export interface VerticalStructureTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly VerticalStructureTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface VerticalStructureTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly VerticalStructureExtension: VerticalStructureExtensionType;
+  readonly AbstractVerticalStructureExtension: VerticalStructureExtension | VerticalStructureExtensionElement;
 }
 
 /**
@@ -31970,14 +31958,13 @@ export interface OrganisationAuthorityTimeSliceType extends AbstractAIXMTimeSlic
   readonly extension?: readonly OrganisationAuthorityTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface OrganisationAuthorityTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly OrganisationAuthorityExtension: OrganisationAuthorityExtensionType;
+  readonly AbstractOrganisationAuthorityExtension: OrganisationAuthorityExtension | OrganisationAuthorityExtensionElement;
 }
 
 /**
@@ -32112,14 +32099,13 @@ export interface UnitTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly UnitTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface UnitTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly UnitExtension: UnitExtensionType;
+  readonly AbstractUnitExtension: UnitExtension | UnitExtensionElement;
 }
 
 /**
@@ -32464,14 +32450,15 @@ export interface InstrumentApproachProcedureTimeSliceType extends AbstractAIXMTi
   readonly extension?: readonly InstrumentApproachProcedureTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface InstrumentApproachProcedureTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly InstrumentApproachProcedureExtension?: InstrumentApproachProcedureExtensionType;
+  readonly AbstractInstrumentApproachProcedureExtension?: InstrumentApproachProcedureExtension | InstrumentApproachProcedureExtensionElement;
+  readonly ProcedureExtension?: ProcedureExtensionType;
 }
 
 /**
@@ -32615,14 +32602,13 @@ export interface TerminalArrivalAreaTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly TerminalArrivalAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface TerminalArrivalAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly TerminalArrivalAreaExtension: TerminalArrivalAreaExtensionType;
+  readonly AbstractTerminalArrivalAreaExtension: TerminalArrivalAreaExtension | TerminalArrivalAreaExtensionElement;
 }
 
 /**
@@ -32795,14 +32781,13 @@ export interface CirclingAreaTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly CirclingAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface CirclingAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly CirclingAreaExtension: CirclingAreaExtensionType;
+  readonly AbstractCirclingAreaExtension: CirclingAreaExtension | CirclingAreaExtensionElement;
 }
 
 /**
@@ -33050,14 +33035,15 @@ export interface StandardInstrumentArrivalTimeSliceType extends AbstractAIXMTime
   readonly extension?: readonly StandardInstrumentArrivalTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface StandardInstrumentArrivalTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandardInstrumentArrivalExtension?: StandardInstrumentArrivalExtensionType;
+  readonly AbstractStandardInstrumentArrivalExtension?: StandardInstrumentArrivalExtension | StandardInstrumentArrivalExtensionElement;
+  readonly ProcedureExtension?: ProcedureExtensionType;
 }
 
 /**
@@ -33196,14 +33182,13 @@ export interface NavigationAreaTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly NavigationAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface NavigationAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly NavigationAreaExtension: NavigationAreaExtensionType;
+  readonly AbstractNavigationAreaExtension: NavigationAreaExtension | NavigationAreaExtensionElement;
 }
 
 /**
@@ -33379,14 +33364,15 @@ export interface StandardInstrumentDepartureTimeSliceType extends AbstractAIXMTi
   readonly extension?: readonly StandardInstrumentDepartureTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface StandardInstrumentDepartureTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandardInstrumentDepartureExtension?: StandardInstrumentDepartureExtensionType;
+  readonly AbstractStandardInstrumentDepartureExtension?: StandardInstrumentDepartureExtension | StandardInstrumentDepartureExtensionElement;
+  readonly ProcedureExtension?: ProcedureExtensionType;
 }
 
 export interface SafeAltitudeAreaPropertyType {
@@ -33489,14 +33475,13 @@ export interface SafeAltitudeAreaTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly SafeAltitudeAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SafeAltitudeAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SafeAltitudeAreaExtension: SafeAltitudeAreaExtensionType;
+  readonly AbstractSafeAltitudeAreaExtension: SafeAltitudeAreaExtension | SafeAltitudeAreaExtensionElement;
 }
 
 /**
@@ -33708,14 +33693,16 @@ export interface ArrivalFeederLegTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly ArrivalFeederLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ArrivalFeederLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ArrivalFeederLegExtension?: ArrivalFeederLegExtensionType;
+  readonly AbstractArrivalFeederLegExtension?: ArrivalFeederLegExtension | ArrivalFeederLegExtensionElement;
+  readonly ApproachLegExtension?: ApproachLegExtensionType;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 export interface ArrivalLegPropertyType {
@@ -33842,14 +33829,15 @@ export interface ArrivalLegTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ArrivalLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface ArrivalLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ArrivalLegExtension?: ArrivalLegExtensionType;
+  readonly AbstractArrivalLegExtension?: ArrivalLegExtension | ArrivalLegExtensionElement;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 export interface DepartureLegPropertyType {
@@ -33978,14 +33966,15 @@ export interface DepartureLegTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly DepartureLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface DepartureLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly DepartureLegExtension?: DepartureLegExtensionType;
+  readonly AbstractDepartureLegExtension?: DepartureLegExtension | DepartureLegExtensionElement;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 export interface FinalLegPropertyType {
@@ -34129,14 +34118,16 @@ export interface FinalLegTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly FinalLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface FinalLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly FinalLegExtension?: FinalLegExtensionType;
+  readonly AbstractFinalLegExtension?: FinalLegExtension | FinalLegExtensionElement;
+  readonly ApproachLegExtension?: ApproachLegExtensionType;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 /**
@@ -34296,14 +34287,16 @@ export interface InitialLegTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly InitialLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface InitialLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly InitialLegExtension?: InitialLegExtensionType;
+  readonly AbstractInitialLegExtension?: InitialLegExtension | InitialLegExtensionElement;
+  readonly ApproachLegExtension?: ApproachLegExtensionType;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 export interface IntermediateLegPropertyType {
@@ -34430,14 +34423,16 @@ export interface IntermediateLegTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly IntermediateLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface IntermediateLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly IntermediateLegExtension?: IntermediateLegExtensionType;
+  readonly AbstractIntermediateLegExtension?: IntermediateLegExtension | IntermediateLegExtensionElement;
+  readonly ApproachLegExtension?: ApproachLegExtensionType;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 /**
@@ -34598,14 +34593,16 @@ export interface MissedApproachLegTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly MissedApproachLegTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface MissedApproachLegTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly MissedApproachLegExtension?: MissedApproachLegExtensionType;
+  readonly AbstractMissedApproachLegExtension?: MissedApproachLegExtension | MissedApproachLegExtensionElement;
+  readonly ApproachLegExtension?: ApproachLegExtensionType;
+  readonly SegmentLegExtension?: SegmentLegExtensionType;
 }
 
 export interface NavigationAreaRestrictionPropertyType {
@@ -34703,14 +34700,13 @@ export interface NavigationAreaRestrictionTimeSliceType extends AbstractAIXMTime
   readonly extension?: readonly NavigationAreaRestrictionTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface NavigationAreaRestrictionTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly NavigationAreaRestrictionExtension: NavigationAreaRestrictionExtensionType;
+  readonly AbstractNavigationAreaRestrictionExtension: NavigationAreaRestrictionExtension | NavigationAreaRestrictionExtensionElement;
 }
 
 export interface ProcedurePropertyTypeType {
@@ -34861,14 +34857,13 @@ export interface ProcedureDMETimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly ProcedureDMETimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ProcedureDMETimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ProcedureDMEExtension: ProcedureDMEExtensionType;
+  readonly AbstractProcedureDMEExtension: ProcedureDMEExtension | ProcedureDMEExtensionElement;
 }
 
 /**
@@ -35119,14 +35114,13 @@ export interface ChangeOverPointTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly ChangeOverPointTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface ChangeOverPointTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly ChangeOverPointExtension: ChangeOverPointExtensionType;
+  readonly AbstractChangeOverPointExtension: ChangeOverPointExtension | ChangeOverPointExtensionElement;
 }
 
 export interface RoutePropertyType {
@@ -35232,14 +35226,13 @@ export interface RouteTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RouteTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RouteTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RouteExtension: RouteExtensionType;
+  readonly AbstractRouteExtension: RouteExtension | RouteExtensionElement;
 }
 
 /**
@@ -35371,14 +35364,13 @@ export interface RouteDMETimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RouteDMETimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RouteDMETimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RouteDMEExtension: RouteDMEExtensionType;
+  readonly AbstractRouteDMEExtension: RouteDMEExtension | RouteDMEExtensionElement;
 }
 
 /**
@@ -35549,14 +35541,13 @@ export interface RouteSegmentTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RouteSegmentTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RouteSegmentTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RouteSegmentExtension: RouteSegmentExtensionType;
+  readonly AbstractRouteSegmentExtension: RouteSegmentExtension | RouteSegmentExtensionElement;
 }
 
 export interface AirspaceBorderCrossingPropertyType {
@@ -35652,14 +35643,13 @@ export interface AirspaceBorderCrossingTimeSliceType extends AbstractAIXMTimeSli
   readonly extension?: readonly AirspaceBorderCrossingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface AirspaceBorderCrossingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirspaceBorderCrossingExtension: AirspaceBorderCrossingExtensionType;
+  readonly AbstractAirspaceBorderCrossingExtension: AirspaceBorderCrossingExtension | AirspaceBorderCrossingExtensionElement;
 }
 
 export interface AbstractDirectFlightType extends AbstractAIXMObjectType {}
@@ -35945,14 +35935,13 @@ export interface FlightRestrictionTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly FlightRestrictionTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface FlightRestrictionTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly FlightRestrictionExtension: FlightRestrictionExtensionType;
+  readonly AbstractFlightRestrictionExtension: FlightRestrictionExtension | FlightRestrictionExtensionElement;
 }
 
 /**
@@ -36160,14 +36149,13 @@ export interface RulesProceduresTimeSliceType extends AbstractAIXMTimeSliceType 
   readonly extension?: readonly RulesProceduresTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RulesProceduresTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RulesProceduresExtension: RulesProceduresExtensionType;
+  readonly AbstractRulesProceduresExtension: RulesProceduresExtension | RulesProceduresExtensionElement;
 }
 
 export interface AircraftGroundServicePropertyType {
@@ -36274,14 +36262,16 @@ export interface AircraftGroundServiceTimeSliceType extends AbstractAIXMTimeSlic
   readonly extension?: readonly AircraftGroundServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AircraftGroundServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AircraftGroundServiceExtension?: AircraftGroundServiceExtensionType;
+  readonly AbstractAircraftGroundServiceExtension?: AircraftGroundServiceExtension | AircraftGroundServiceExtensionElement;
+  readonly AirportGroundServiceExtension?: AirportGroundServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface AirportClearanceServicePropertyType {
@@ -36388,14 +36378,16 @@ export interface AirportClearanceServiceTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly AirportClearanceServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AirportClearanceServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportClearanceServiceExtension?: AirportClearanceServiceExtensionType;
+  readonly AbstractAirportClearanceServiceExtension?: AirportClearanceServiceExtension | AirportClearanceServiceExtensionElement;
+  readonly AirportGroundServiceExtension?: AirportGroundServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface AirportGroundServicePropertyType {
@@ -36558,14 +36550,16 @@ export interface AirportSuppliesServiceTimeSliceType extends AbstractAIXMTimeSli
   readonly extension?: readonly AirportSuppliesServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AirportSuppliesServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirportSuppliesServiceExtension?: AirportSuppliesServiceExtensionType;
+  readonly AbstractAirportSuppliesServiceExtension?: AirportSuppliesServiceExtension | AirportSuppliesServiceExtensionElement;
+  readonly AirportGroundServiceExtension?: AirportGroundServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface AirTrafficControlServicePropertyType {
@@ -36681,14 +36675,16 @@ export interface AirTrafficControlServiceTimeSliceType extends AbstractAIXMTimeS
   readonly extension?: readonly AirTrafficControlServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AirTrafficControlServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirTrafficControlServiceExtension?: AirTrafficControlServiceExtensionType;
+  readonly AbstractAirTrafficControlServiceExtension?: AirTrafficControlServiceExtension | AirTrafficControlServiceExtensionElement;
+  readonly TrafficSeparationServiceExtension?: TrafficSeparationServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface AirTrafficManagementServicePropertyType {
@@ -36797,14 +36793,15 @@ export interface AirTrafficManagementServiceTimeSliceType extends AbstractAIXMTi
   readonly extension?: readonly AirTrafficManagementServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface AirTrafficManagementServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly AirTrafficManagementServiceExtension?: AirTrafficManagementServiceExtensionType;
+  readonly AbstractAirTrafficManagementServiceExtension?: AirTrafficManagementServiceExtension | AirTrafficManagementServiceExtensionElement;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 /**
@@ -36942,14 +36939,16 @@ export interface FireFightingServiceTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly FireFightingServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface FireFightingServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly FireFightingServiceExtension?: FireFightingServiceExtensionType;
+  readonly AbstractFireFightingServiceExtension?: FireFightingServiceExtension | FireFightingServiceExtensionElement;
+  readonly AirportGroundServiceExtension?: AirportGroundServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 /**
@@ -37088,14 +37087,16 @@ export interface GroundTrafficControlServiceTimeSliceType extends AbstractAIXMTi
   readonly extension?: readonly GroundTrafficControlServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface GroundTrafficControlServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly GroundTrafficControlServiceExtension?: GroundTrafficControlServiceExtensionType;
+  readonly AbstractGroundTrafficControlServiceExtension?: GroundTrafficControlServiceExtension | GroundTrafficControlServiceExtensionElement;
+  readonly TrafficSeparationServiceExtension?: TrafficSeparationServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface InformationServicePropertyType {
@@ -37211,14 +37212,15 @@ export interface InformationServiceTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly InformationServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface InformationServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly InformationServiceExtension?: InformationServiceExtensionType;
+  readonly AbstractInformationServiceExtension?: InformationServiceExtension | InformationServiceExtensionElement;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 /**
@@ -37412,14 +37414,16 @@ export interface PassengerServiceTimeSliceType extends AbstractAIXMTimeSliceType
   readonly extension?: readonly PassengerServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface PassengerServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly PassengerServiceExtension?: PassengerServiceExtensionType;
+  readonly AbstractPassengerServiceExtension?: PassengerServiceExtension | PassengerServiceExtensionElement;
+  readonly AirportGroundServiceExtension?: AirportGroundServiceExtensionType;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface PilotControlledLightingPropertyType {
@@ -37521,14 +37525,13 @@ export interface PilotControlledLightingTimeSliceType extends AbstractAIXMTimeSl
   readonly extension?: readonly PilotControlledLightingTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface PilotControlledLightingTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly PilotControlledLightingExtension: PilotControlledLightingExtensionType;
+  readonly AbstractPilotControlledLightingExtension: PilotControlledLightingExtension | PilotControlledLightingExtensionElement;
 }
 
 export interface RadioCommunicationChannelPropertyType {
@@ -37634,14 +37637,13 @@ export interface RadioCommunicationChannelTimeSliceType extends AbstractAIXMTime
   readonly extension?: readonly RadioCommunicationChannelTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RadioCommunicationChannelTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RadioCommunicationChannelExtension: RadioCommunicationChannelExtensionType;
+  readonly AbstractRadioCommunicationChannelExtension: RadioCommunicationChannelExtension | RadioCommunicationChannelExtensionElement;
 }
 
 /**
@@ -37780,14 +37782,15 @@ export interface SearchRescueServiceTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly SearchRescueServiceTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface SearchRescueServiceTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SearchRescueServiceExtension?: SearchRescueServiceExtensionType;
+  readonly AbstractSearchRescueServiceExtension?: SearchRescueServiceExtension | SearchRescueServiceExtensionElement;
+  readonly ServiceExtension?: ServiceExtensionType;
 }
 
 export interface ServicePropertyType {
@@ -38416,14 +38419,13 @@ export interface RadioFrequencyAreaTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly RadioFrequencyAreaTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RadioFrequencyAreaTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RadioFrequencyAreaExtension: RadioFrequencyAreaExtensionType;
+  readonly AbstractRadioFrequencyAreaExtension: RadioFrequencyAreaExtension | RadioFrequencyAreaExtensionElement;
 }
 
 export interface AbstractPropertiesWithScheduleType extends AbstractAIXMObjectType {}
@@ -38528,14 +38530,13 @@ export interface SpecialDateTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly SpecialDateTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface SpecialDateTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SpecialDateExtension: SpecialDateExtensionType;
+  readonly AbstractSpecialDateExtension: SpecialDateExtension | SpecialDateExtensionElement;
 }
 
 /**
@@ -38706,14 +38707,13 @@ export interface StandardLevelColumnTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly StandardLevelColumnTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface StandardLevelColumnTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandardLevelColumnExtension: StandardLevelColumnExtensionType;
+  readonly AbstractStandardLevelColumnExtension: StandardLevelColumnExtension | StandardLevelColumnExtensionElement;
 }
 
 export interface StandardLevelSectorPropertyType {
@@ -38813,14 +38813,13 @@ export interface StandardLevelSectorTimeSliceType extends AbstractAIXMTimeSliceT
   readonly extension?: readonly StandardLevelSectorTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface StandardLevelSectorTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandardLevelSectorExtension: StandardLevelSectorExtensionType;
+  readonly AbstractStandardLevelSectorExtension: StandardLevelSectorExtension | StandardLevelSectorExtensionElement;
 }
 
 export interface StandardLevelTablePropertyType {
@@ -38916,14 +38915,13 @@ export interface StandardLevelTableTimeSliceType extends AbstractAIXMTimeSliceTy
   readonly extension?: readonly StandardLevelTableTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface StandardLevelTableTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly StandardLevelTableExtension: StandardLevelTableExtensionType;
+  readonly AbstractStandardLevelTableExtension: StandardLevelTableExtension | StandardLevelTableExtensionElement;
 }
 
 /**
@@ -39062,14 +39060,13 @@ export interface HoldingAssessmentTimeSliceType extends AbstractAIXMTimeSliceTyp
   readonly extension?: readonly HoldingAssessmentTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface HoldingAssessmentTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly HoldingAssessmentExtension: HoldingAssessmentExtensionType;
+  readonly AbstractHoldingAssessmentExtension: HoldingAssessmentExtension | HoldingAssessmentExtensionElement;
 }
 
 /**
@@ -39292,14 +39289,15 @@ export interface PrecisionApproachRadarTimeSliceType extends AbstractAIXMTimeSli
   readonly extension?: readonly PrecisionApproachRadarTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface PrecisionApproachRadarTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly PrecisionApproachRadarExtension?: PrecisionApproachRadarExtensionType;
+  readonly AbstractPrecisionApproachRadarExtension?: PrecisionApproachRadarExtension | PrecisionApproachRadarExtensionElement;
+  readonly RadarEquipmentExtension?: RadarEquipmentExtensionType;
 }
 
 export interface PrimarySurveillanceRadarPropertyType {
@@ -39417,14 +39415,16 @@ export interface PrimarySurveillanceRadarTimeSliceType extends AbstractAIXMTimeS
   readonly extension?: readonly PrimarySurveillanceRadarTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface PrimarySurveillanceRadarTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly PrimarySurveillanceRadarExtension?: PrimarySurveillanceRadarExtensionType;
+  readonly AbstractPrimarySurveillanceRadarExtension?: PrimarySurveillanceRadarExtension | PrimarySurveillanceRadarExtensionElement;
+  readonly SurveillanceRadarExtension?: SurveillanceRadarExtensionType;
+  readonly RadarEquipmentExtension?: RadarEquipmentExtensionType;
 }
 
 /**
@@ -39610,14 +39610,13 @@ export interface RadarSystemTimeSliceType extends AbstractAIXMTimeSliceType {
   readonly extension?: readonly RadarSystemTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
 export interface RadarSystemTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly RadarSystemExtension: RadarSystemExtensionType;
+  readonly AbstractRadarSystemExtension: RadarSystemExtension | RadarSystemExtensionElement;
 }
 
 /**
@@ -39767,14 +39766,16 @@ export interface SecondarySurveillanceRadarTimeSliceType extends AbstractAIXMTim
   readonly extension?: readonly SecondarySurveillanceRadarTimeSliceTypeExtension[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
 export interface SecondarySurveillanceRadarTimeSliceTypeExtension {
   /**
    * @xmlAttribute
    * @default false
    */
   readonly owns?: boolean;
-  readonly SecondarySurveillanceRadarExtension?: SecondarySurveillanceRadarExtensionType;
+  readonly AbstractSecondarySurveillanceRadarExtension?: SecondarySurveillanceRadarExtension | SecondarySurveillanceRadarExtensionElement;
+  readonly SurveillanceRadarExtension?: SurveillanceRadarExtensionType;
+  readonly RadarEquipmentExtension?: RadarEquipmentExtensionType;
 }
 
 /**
@@ -42806,1750 +42807,1750 @@ export interface MessageMetadataPropertyType extends AbstractMetadataPropertyTyp
 
 /**
  * @xmlRoot AerialRefuellingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AerialRefuellingExtension extends AerialRefuellingExtensionType {
   /** @xmlKind */
   readonly kind: "AerialRefuellingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AerialRefuellingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportHeliportExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportHeliportExtension extends AirportHeliportExtensionType {
   /** @xmlKind */
   readonly kind: "AirportHeliportExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportHeliportExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportHeliportCollocationExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportHeliportCollocationExtension extends AirportHeliportCollocationExtensionType {
   /** @xmlKind */
   readonly kind: "AirportHeliportCollocationExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportHeliportCollocationExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportHotSpotExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportHotSpotExtension extends AirportHotSpotExtensionType {
   /** @xmlKind */
   readonly kind: "AirportHotSpotExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportHotSpotExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AltimeterSourceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AltimeterSourceExtension extends AltimeterSourceExtensionType {
   /** @xmlKind */
   readonly kind: "AltimeterSourceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AltimeterSourceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot NonMovementAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NonMovementAreaExtension extends NonMovementAreaExtensionType {
   /** @xmlKind */
   readonly kind: "NonMovementAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NonMovementAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SurveyControlPointExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SurveyControlPointExtension extends SurveyControlPointExtensionType {
   /** @xmlKind */
   readonly kind: "SurveyControlPointExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SurveyControlPointExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot WorkAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface WorkAreaExtension extends WorkAreaExtensionType {
   /** @xmlKind */
   readonly kind: "WorkAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface WorkAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AircraftStandExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AircraftStandExtension extends AircraftStandExtensionType {
   /** @xmlKind */
   readonly kind: "AircraftStandExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AircraftStandExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ApronExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ApronExtension extends ApronExtensionType {
   /** @xmlKind */
   readonly kind: "ApronExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ApronExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ApronElementExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ApronElementExtension extends ApronElementExtensionType {
   /** @xmlKind */
   readonly kind: "ApronElementExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ApronElementExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DeicingAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DeicingAreaExtension extends DeicingAreaExtensionType {
   /** @xmlKind */
   readonly kind: "DeicingAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DeicingAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot PassengerLoadingBridgeExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface PassengerLoadingBridgeExtension extends PassengerLoadingBridgeExtensionType {
   /** @xmlKind */
   readonly kind: "PassengerLoadingBridgeExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface PassengerLoadingBridgeExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RoadExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RoadExtension extends RoadExtensionType {
   /** @xmlKind */
   readonly kind: "RoadExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RoadExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TouchDownLiftOffExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TouchDownLiftOffExtension extends TouchDownLiftOffExtensionType {
   /** @xmlKind */
   readonly kind: "TouchDownLiftOffExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TouchDownLiftOffExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TouchDownLiftOffSafeAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TouchDownLiftOffSafeAreaExtension extends TouchDownLiftOffSafeAreaExtensionType {
   /** @xmlKind */
   readonly kind: "TouchDownLiftOffSafeAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TouchDownLiftOffSafeAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ApproachLightingSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ApproachLightingSystemExtension extends ApproachLightingSystemExtensionType {
   /** @xmlKind */
   readonly kind: "ApproachLightingSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ApproachLightingSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ApronLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ApronLightSystemExtension extends ApronLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "ApronLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ApronLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GuidanceLineLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GuidanceLineLightSystemExtension extends GuidanceLineLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "GuidanceLineLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GuidanceLineLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayDirectionLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayDirectionLightSystemExtension extends RunwayDirectionLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayDirectionLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayDirectionLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayProtectAreaLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayProtectAreaLightSystemExtension extends RunwayProtectAreaLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayProtectAreaLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayProtectAreaLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiHoldingPositionLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiHoldingPositionLightSystemExtension extends TaxiHoldingPositionLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiHoldingPositionLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiHoldingPositionLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiwayLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiwayLightSystemExtension extends TaxiwayLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiwayLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiwayLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TouchDownLiftOffLightSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TouchDownLiftOffLightSystemExtension extends TouchDownLiftOffLightSystemExtensionType {
   /** @xmlKind */
   readonly kind: "TouchDownLiftOffLightSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TouchDownLiftOffLightSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportProtectionAreaMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportProtectionAreaMarkingExtension extends AirportProtectionAreaMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "AirportProtectionAreaMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportProtectionAreaMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ApronMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ApronMarkingExtension extends ApronMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "ApronMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ApronMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DeicingAreaMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DeicingAreaMarkingExtension extends DeicingAreaMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "DeicingAreaMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DeicingAreaMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GuidanceLineMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GuidanceLineMarkingExtension extends GuidanceLineMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "GuidanceLineMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GuidanceLineMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayMarkingExtension extends RunwayMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandMarkingExtension extends StandMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "StandMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiHoldingPositionMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiHoldingPositionMarkingExtension extends TaxiHoldingPositionMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiHoldingPositionMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiHoldingPositionMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiwayMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiwayMarkingExtension extends TaxiwayMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiwayMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiwayMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TouchDownLiftOffMarkingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TouchDownLiftOffMarkingExtension extends TouchDownLiftOffMarkingExtensionType {
   /** @xmlKind */
   readonly kind: "TouchDownLiftOffMarkingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TouchDownLiftOffMarkingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ArrestingGearExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ArrestingGearExtension extends ArrestingGearExtensionType {
   /** @xmlKind */
   readonly kind: "ArrestingGearExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ArrestingGearExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayExtension extends RunwayExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayBlastPadExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayBlastPadExtension extends RunwayBlastPadExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayBlastPadExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayBlastPadExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayCentrelinePointExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayCentrelinePointExtension extends RunwayCentrelinePointExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayCentrelinePointExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayCentrelinePointExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayDirectionExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayDirectionExtension extends RunwayDirectionExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayDirectionExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayDirectionExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayElementExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayElementExtension extends RunwayElementExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayElementExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayElementExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayProtectAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayProtectAreaExtension extends RunwayProtectAreaExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayProtectAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayProtectAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RunwayVisualRangeExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayVisualRangeExtension extends RunwayVisualRangeExtensionType {
   /** @xmlKind */
   readonly kind: "RunwayVisualRangeExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayVisualRangeExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot VisualGlideSlopeIndicatorExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface VisualGlideSlopeIndicatorExtension extends VisualGlideSlopeIndicatorExtensionType {
   /** @xmlKind */
   readonly kind: "VisualGlideSlopeIndicatorExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface VisualGlideSlopeIndicatorExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot FloatingDockSiteExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface FloatingDockSiteExtension extends FloatingDockSiteExtensionType {
   /** @xmlKind */
   readonly kind: "FloatingDockSiteExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface FloatingDockSiteExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot MarkingBuoyExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface MarkingBuoyExtension extends MarkingBuoyExtensionType {
   /** @xmlKind */
   readonly kind: "MarkingBuoyExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface MarkingBuoyExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SeaplaneLandingAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SeaplaneLandingAreaExtension extends SeaplaneLandingAreaExtensionType {
   /** @xmlKind */
   readonly kind: "SeaplaneLandingAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SeaplaneLandingAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SeaplaneRampSiteExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SeaplaneRampSiteExtension extends SeaplaneRampSiteExtensionType {
   /** @xmlKind */
   readonly kind: "SeaplaneRampSiteExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SeaplaneRampSiteExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GuidanceLineExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GuidanceLineExtension extends GuidanceLineExtensionType {
   /** @xmlKind */
   readonly kind: "GuidanceLineExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GuidanceLineExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiHoldingPositionExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiHoldingPositionExtension extends TaxiHoldingPositionExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiHoldingPositionExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiHoldingPositionExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiwayExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiwayExtension extends TaxiwayExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiwayExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiwayExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TaxiwayElementExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TaxiwayElementExtension extends TaxiwayElementExtensionType {
   /** @xmlKind */
   readonly kind: "TaxiwayElementExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TaxiwayElementExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirspaceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirspaceExtension extends AirspaceExtensionType {
   /** @xmlKind */
   readonly kind: "AirspaceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirspaceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AuthorityForAirspaceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AuthorityForAirspaceExtension extends AuthorityForAirspaceExtensionType {
   /** @xmlKind */
   readonly kind: "AuthorityForAirspaceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AuthorityForAirspaceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GeoBorderExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GeoBorderExtension extends GeoBorderExtensionType {
   /** @xmlKind */
   readonly kind: "GeoBorderExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GeoBorderExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot HoldingPatternExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface HoldingPatternExtension extends HoldingPatternExtensionType {
   /** @xmlKind */
   readonly kind: "HoldingPatternExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface HoldingPatternExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot UnplannedHoldingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface UnplannedHoldingExtension extends UnplannedHoldingExtensionType {
   /** @xmlKind */
   readonly kind: "UnplannedHoldingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface UnplannedHoldingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AzimuthExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AzimuthExtension extends AzimuthExtensionType {
   /** @xmlKind */
   readonly kind: "AzimuthExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AzimuthExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot CheckpointINSExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface CheckpointINSExtension extends CheckpointINSExtensionType {
   /** @xmlKind */
   readonly kind: "CheckpointINSExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface CheckpointINSExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot CheckpointVORExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface CheckpointVORExtension extends CheckpointVORExtensionType {
   /** @xmlKind */
   readonly kind: "CheckpointVORExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface CheckpointVORExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DirectionFinderExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DirectionFinderExtension extends DirectionFinderExtensionType {
   /** @xmlKind */
   readonly kind: "DirectionFinderExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DirectionFinderExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DMEExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DMEExtension extends DMEExtensionType {
   /** @xmlKind */
   readonly kind: "DMEExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DMEExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ElevationExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ElevationExtension extends ElevationExtensionType {
   /** @xmlKind */
   readonly kind: "ElevationExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ElevationExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GlidepathExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GlidepathExtension extends GlidepathExtensionType {
   /** @xmlKind */
   readonly kind: "GlidepathExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GlidepathExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot LocalizerExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface LocalizerExtension extends LocalizerExtensionType {
   /** @xmlKind */
   readonly kind: "LocalizerExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface LocalizerExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot MarkerBeaconExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface MarkerBeaconExtension extends MarkerBeaconExtensionType {
   /** @xmlKind */
   readonly kind: "MarkerBeaconExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface MarkerBeaconExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot NavaidExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NavaidExtension extends NavaidExtensionType {
   /** @xmlKind */
   readonly kind: "NavaidExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NavaidExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot NDBExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NDBExtension extends NDBExtensionType {
   /** @xmlKind */
   readonly kind: "NDBExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NDBExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SDFExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SDFExtension extends SDFExtensionType {
   /** @xmlKind */
   readonly kind: "SDFExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SDFExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SpecialNavigationStationExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SpecialNavigationStationExtension extends SpecialNavigationStationExtensionType {
   /** @xmlKind */
   readonly kind: "SpecialNavigationStationExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SpecialNavigationStationExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SpecialNavigationSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SpecialNavigationSystemExtension extends SpecialNavigationSystemExtensionType {
   /** @xmlKind */
   readonly kind: "SpecialNavigationSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SpecialNavigationSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TACANExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TACANExtension extends TACANExtensionType {
   /** @xmlKind */
   readonly kind: "TACANExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TACANExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot VORExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface VORExtension extends VORExtensionType {
   /** @xmlKind */
   readonly kind: "VORExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface VORExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AngleIndicationExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AngleIndicationExtension extends AngleIndicationExtensionType {
   /** @xmlKind */
   readonly kind: "AngleIndicationExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AngleIndicationExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DistanceIndicationExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DistanceIndicationExtension extends DistanceIndicationExtensionType {
   /** @xmlKind */
   readonly kind: "DistanceIndicationExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DistanceIndicationExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DesignatedPointExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DesignatedPointExtension extends DesignatedPointExtensionType {
   /** @xmlKind */
   readonly kind: "DesignatedPointExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DesignatedPointExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SignificantPointInAirspaceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SignificantPointInAirspaceExtension extends SignificantPointInAirspaceExtensionType {
   /** @xmlKind */
   readonly kind: "SignificantPointInAirspaceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SignificantPointInAirspaceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AeronauticalGroundLightExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AeronauticalGroundLightExtension extends AeronauticalGroundLightExtensionType {
   /** @xmlKind */
   readonly kind: "AeronauticalGroundLightExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AeronauticalGroundLightExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ObstacleAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ObstacleAreaExtension extends ObstacleAreaExtensionType {
   /** @xmlKind */
   readonly kind: "ObstacleAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ObstacleAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot VerticalStructureExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface VerticalStructureExtension extends VerticalStructureExtensionType {
   /** @xmlKind */
   readonly kind: "VerticalStructureExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface VerticalStructureExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot OrganisationAuthorityExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface OrganisationAuthorityExtension extends OrganisationAuthorityExtensionType {
   /** @xmlKind */
   readonly kind: "OrganisationAuthorityExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface OrganisationAuthorityExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot UnitExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface UnitExtension extends UnitExtensionType {
   /** @xmlKind */
   readonly kind: "UnitExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface UnitExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot InstrumentApproachProcedureExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface InstrumentApproachProcedureExtension extends InstrumentApproachProcedureExtensionType {
   /** @xmlKind */
   readonly kind: "InstrumentApproachProcedureExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface InstrumentApproachProcedureExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot TerminalArrivalAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface TerminalArrivalAreaExtension extends TerminalArrivalAreaExtensionType {
   /** @xmlKind */
   readonly kind: "TerminalArrivalAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface TerminalArrivalAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot CirclingAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface CirclingAreaExtension extends CirclingAreaExtensionType {
   /** @xmlKind */
   readonly kind: "CirclingAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface CirclingAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandardInstrumentArrivalExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandardInstrumentArrivalExtension extends StandardInstrumentArrivalExtensionType {
   /** @xmlKind */
   readonly kind: "StandardInstrumentArrivalExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandardInstrumentArrivalExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot NavigationAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NavigationAreaExtension extends NavigationAreaExtensionType {
   /** @xmlKind */
   readonly kind: "NavigationAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NavigationAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandardInstrumentDepartureExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandardInstrumentDepartureExtension extends StandardInstrumentDepartureExtensionType {
   /** @xmlKind */
   readonly kind: "StandardInstrumentDepartureExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandardInstrumentDepartureExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SafeAltitudeAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SafeAltitudeAreaExtension extends SafeAltitudeAreaExtensionType {
   /** @xmlKind */
   readonly kind: "SafeAltitudeAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SafeAltitudeAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ArrivalFeederLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ArrivalFeederLegExtension extends ArrivalFeederLegExtensionType {
   /** @xmlKind */
   readonly kind: "ArrivalFeederLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ArrivalFeederLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ArrivalLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ArrivalLegExtension extends ArrivalLegExtensionType {
   /** @xmlKind */
   readonly kind: "ArrivalLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ArrivalLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot DepartureLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface DepartureLegExtension extends DepartureLegExtensionType {
   /** @xmlKind */
   readonly kind: "DepartureLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface DepartureLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot FinalLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface FinalLegExtension extends FinalLegExtensionType {
   /** @xmlKind */
   readonly kind: "FinalLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface FinalLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot InitialLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface InitialLegExtension extends InitialLegExtensionType {
   /** @xmlKind */
   readonly kind: "InitialLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface InitialLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot IntermediateLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface IntermediateLegExtension extends IntermediateLegExtensionType {
   /** @xmlKind */
   readonly kind: "IntermediateLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface IntermediateLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot MissedApproachLegExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface MissedApproachLegExtension extends MissedApproachLegExtensionType {
   /** @xmlKind */
   readonly kind: "MissedApproachLegExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface MissedApproachLegExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot NavigationAreaRestrictionExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NavigationAreaRestrictionExtension extends NavigationAreaRestrictionExtensionType {
   /** @xmlKind */
   readonly kind: "NavigationAreaRestrictionExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NavigationAreaRestrictionExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ProcedureDMEExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ProcedureDMEExtension extends ProcedureDMEExtensionType {
   /** @xmlKind */
   readonly kind: "ProcedureDMEExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ProcedureDMEExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot ChangeOverPointExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ChangeOverPointExtension extends ChangeOverPointExtensionType {
   /** @xmlKind */
   readonly kind: "ChangeOverPointExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ChangeOverPointExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RouteExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RouteExtension extends RouteExtensionType {
   /** @xmlKind */
   readonly kind: "RouteExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RouteExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RouteDMEExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RouteDMEExtension extends RouteDMEExtensionType {
   /** @xmlKind */
   readonly kind: "RouteDMEExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RouteDMEExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RouteSegmentExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RouteSegmentExtension extends RouteSegmentExtensionType {
   /** @xmlKind */
   readonly kind: "RouteSegmentExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RouteSegmentExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirspaceBorderCrossingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirspaceBorderCrossingExtension extends AirspaceBorderCrossingExtensionType {
   /** @xmlKind */
   readonly kind: "AirspaceBorderCrossingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirspaceBorderCrossingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot FlightRestrictionExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface FlightRestrictionExtension extends FlightRestrictionExtensionType {
   /** @xmlKind */
   readonly kind: "FlightRestrictionExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface FlightRestrictionExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RulesProceduresExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RulesProceduresExtension extends RulesProceduresExtensionType {
   /** @xmlKind */
   readonly kind: "RulesProceduresExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RulesProceduresExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AircraftGroundServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AircraftGroundServiceExtension extends AircraftGroundServiceExtensionType {
   /** @xmlKind */
   readonly kind: "AircraftGroundServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AircraftGroundServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportClearanceServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportClearanceServiceExtension extends AirportClearanceServiceExtensionType {
   /** @xmlKind */
   readonly kind: "AirportClearanceServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportClearanceServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirportSuppliesServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirportSuppliesServiceExtension extends AirportSuppliesServiceExtensionType {
   /** @xmlKind */
   readonly kind: "AirportSuppliesServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirportSuppliesServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirTrafficControlServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirTrafficControlServiceExtension extends AirTrafficControlServiceExtensionType {
   /** @xmlKind */
   readonly kind: "AirTrafficControlServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirTrafficControlServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot AirTrafficManagementServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AirTrafficManagementServiceExtension extends AirTrafficManagementServiceExtensionType {
   /** @xmlKind */
   readonly kind: "AirTrafficManagementServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AirTrafficManagementServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot FireFightingServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface FireFightingServiceExtension extends FireFightingServiceExtensionType {
   /** @xmlKind */
   readonly kind: "FireFightingServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface FireFightingServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot GroundTrafficControlServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface GroundTrafficControlServiceExtension extends GroundTrafficControlServiceExtensionType {
   /** @xmlKind */
   readonly kind: "GroundTrafficControlServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface GroundTrafficControlServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot InformationServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface InformationServiceExtension extends InformationServiceExtensionType {
   /** @xmlKind */
   readonly kind: "InformationServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface InformationServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot PassengerServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface PassengerServiceExtension extends PassengerServiceExtensionType {
   /** @xmlKind */
   readonly kind: "PassengerServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface PassengerServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot PilotControlledLightingExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface PilotControlledLightingExtension extends PilotControlledLightingExtensionType {
   /** @xmlKind */
   readonly kind: "PilotControlledLightingExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface PilotControlledLightingExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RadioCommunicationChannelExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RadioCommunicationChannelExtension extends RadioCommunicationChannelExtensionType {
   /** @xmlKind */
   readonly kind: "RadioCommunicationChannelExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RadioCommunicationChannelExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SearchRescueServiceExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SearchRescueServiceExtension extends SearchRescueServiceExtensionType {
   /** @xmlKind */
   readonly kind: "SearchRescueServiceExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SearchRescueServiceExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RadioFrequencyAreaExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RadioFrequencyAreaExtension extends RadioFrequencyAreaExtensionType {
   /** @xmlKind */
   readonly kind: "RadioFrequencyAreaExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RadioFrequencyAreaExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SpecialDateExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SpecialDateExtension extends SpecialDateExtensionType {
   /** @xmlKind */
   readonly kind: "SpecialDateExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SpecialDateExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandardLevelColumnExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandardLevelColumnExtension extends StandardLevelColumnExtensionType {
   /** @xmlKind */
   readonly kind: "StandardLevelColumnExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandardLevelColumnExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandardLevelSectorExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandardLevelSectorExtension extends StandardLevelSectorExtensionType {
   /** @xmlKind */
   readonly kind: "StandardLevelSectorExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandardLevelSectorExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot StandardLevelTableExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface StandardLevelTableExtension extends StandardLevelTableExtensionType {
   /** @xmlKind */
   readonly kind: "StandardLevelTableExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface StandardLevelTableExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot HoldingAssessmentExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface HoldingAssessmentExtension extends HoldingAssessmentExtensionType {
   /** @xmlKind */
   readonly kind: "HoldingAssessmentExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface HoldingAssessmentExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot PrecisionApproachRadarExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface PrecisionApproachRadarExtension extends PrecisionApproachRadarExtensionType {
   /** @xmlKind */
   readonly kind: "PrecisionApproachRadarExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface PrecisionApproachRadarExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot PrimarySurveillanceRadarExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface PrimarySurveillanceRadarExtension extends PrimarySurveillanceRadarExtensionType {
   /** @xmlKind */
   readonly kind: "PrimarySurveillanceRadarExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface PrimarySurveillanceRadarExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot RadarSystemExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RadarSystemExtension extends RadarSystemExtensionType {
   /** @xmlKind */
   readonly kind: "RadarSystemExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RadarSystemExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
 
 /**
  * @xmlRoot SecondarySurveillanceRadarExtension
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SecondarySurveillanceRadarExtension extends SecondarySurveillanceRadarExtensionType {
   /** @xmlKind */
   readonly kind: "SecondarySurveillanceRadarExtension";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SecondarySurveillanceRadarExtensionType extends AbstractExtensionType {
   readonly theEvent?: EventPropertyType | null;
 }
@@ -44564,14 +44565,14 @@ export interface AISMessagePropertyType extends AbstractAIXMPropertyType {
  * Identification information and, where possible, the content of an AIS Product.
  *
  * @xmlRoot AISProduct
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface AISProduct extends AISProductType {
   /** @xmlKind */
   readonly kind: "AISProduct";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AISProductType extends AbstractAIXMObjectType {
   /** The type of the AIS Product */
   readonly type?: CodeAISProductType | null;
@@ -44604,7 +44605,7 @@ export interface AISProductTypeExtension {
   readonly owns?: boolean;
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface AISProductPropertyType extends AbstractAIXMPropertyType {
   /** Identification information and, where possible, the content of an AIS Product. */
   readonly AISProduct: AISProductType;
@@ -44612,14 +44613,14 @@ export interface AISProductPropertyType extends AbstractAIXMPropertyType {
 
 /**
  * @xmlRoot ASHTAM
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface ASHTAM extends ASHTAMType {
   /** @xmlKind */
   readonly kind: "ASHTAM";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ASHTAMType extends AbstractAISMessageType {
   /** The identifier of the NOTAM Series, if applicable. */
   readonly series?: CodeUpperAlphaType | null;
@@ -44659,7 +44660,7 @@ export interface ASHTAMTypeExtension {
   readonly owns?: boolean;
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface ASHTAMPropertyType extends AbstractAIXMPropertyType {
   readonly ASHTAM: ASHTAMType;
 }
@@ -44719,20 +44720,20 @@ export interface EventPropertyType {
  * An operational situation that results in the temporary or permanent change of the properties of one or more aeronautical information features
  *
  * @xmlRoot Event
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface Event extends EventType {
   /** @xmlKind */
   readonly kind: "Event";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface EventType extends AbstractAIXMFeatureType {
   /** @minItems 1 */
   readonly timeSlice: readonly EventTimeSlicePropertyType[];
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface EventTimeSlicePropertyType {
   /**
    * @xmlAttribute
@@ -44744,14 +44745,14 @@ export interface EventTimeSlicePropertyType {
 
 /**
  * @xmlRoot EventTimeSlice
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface EventTimeSlice extends EventTimeSliceType {
   /** @xmlKind */
   readonly kind: "EventTimeSlice";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface EventTimeSliceType extends AbstractAIXMTimeSliceType {
   /** A title by which the event is known to people involved in aeronautical operations */
   readonly name?: TextNameType | null;
@@ -44795,14 +44796,14 @@ export interface EventTimeSliceTypeExtension {
 
 /**
  * @xmlRoot NOTAM
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface NOTAM extends NOTAMType {
   /** @xmlKind */
   readonly kind: "NOTAM";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NOTAMType extends AbstractAISMessageType {
   /** The identifier of the NOTAM Series, if applicable. */
   readonly series?: CodeUpperAlphaType | null;
@@ -44871,21 +44872,21 @@ export interface NOTAMTypeExtension {
   readonly owns?: boolean;
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface NOTAMPropertyType extends AbstractAIXMPropertyType {
   readonly NOTAM: NOTAMType;
 }
 
 /**
  * @xmlRoot RunwayAssessment
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface RunwayAssessment extends RunwayAssessmentType {
   /** @xmlKind */
   readonly kind: "RunwayAssessment";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayAssessmentType extends AbstractAIXMObjectType {
   readonly section?: NoSequenceType | null;
   readonly assessmentCompletion?: DateTimeNOTAMType | null;
@@ -44907,7 +44908,7 @@ export interface RunwayAssessmentTypeExtension {
   readonly owns?: boolean;
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface RunwayAssessmentPropertyType extends AbstractAIXMPropertyType {
   readonly RunwayAssessment: RunwayAssessmentType;
 }
@@ -44918,14 +44919,14 @@ export interface RunwayAssessmentPropertyType extends AbstractAIXMPropertyType {
  * Note: This class supports the coding of both the old and the new (Runway Condition Reporting) SNOWTAM type.
  *
  * @xmlRoot SNOWTAM
- * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1
+ * @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event
  */
 export interface SNOWTAM extends SNOWTAMType {
   /** @xmlKind */
   readonly kind: "SNOWTAM";
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SNOWTAMType extends AbstractAISMessageType {
   /** The identifier of the NOTAM Series, if applicable. */
   readonly series?: CodeUpperAlphaType | null;
@@ -44957,7 +44958,7 @@ export interface SNOWTAMTypeExtension {
   readonly owns?: boolean;
 }
 
-/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event ns1 */
+/** @xmlNamespace http://www.aixm.aero/schema/5.1.1/event event */
 export interface SNOWTAMPropertyType extends AbstractAIXMPropertyType {
   /**
    * An Aeronautical Information Services text message that is compiled with the event information in the form of a SNOWTAM compliant with the ICAO Standards and Recommended Practices and that eventually includes its translation into local non-ICAO formats.
@@ -45078,6 +45079,2223 @@ export interface TextNOTAMType {
   readonly lang?: string;
   /** @xmlText */
   readonly value: TextNOTAMBaseType;
+}
+
+export interface EventPropertyTypeType {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   * @const "simple"
+   */
+  readonly type?: TypeType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly href?: HrefType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly role?: RoleType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly arcrole?: ArcroleType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly title?: TitleAttrType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly show?: ShowType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  readonly actuate?: ActuateType;
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonType;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace http://www.opengis.net/gml/3.2 gml
+   */
+  readonly remoteSchema?: string;
+}
+
+/**
+ * @xmlRoot Event
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface EventElement extends EventTypeType {
+  /** @xmlKind Event */
+  readonly kind: "event51:Event";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface EventTypeType extends AbstractAIXMFeatureType {
+  /** @minItems 1 */
+  readonly timeSlice: readonly EventTimeSlicePropertyTypeType[];
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface EventTimeSlicePropertyTypeType {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+  readonly EventTimeSlice: EventTimeSliceTypeType;
+}
+
+/**
+ * @xmlRoot EventTimeSlice
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface EventTimeSliceElement extends EventTimeSliceTypeType {
+  /** @xmlKind EventTimeSlice */
+  readonly kind: "event51:EventTimeSlice";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface EventTimeSliceTypeType extends AbstractAIXMTimeSliceType {
+  readonly name?: TextNameType | null;
+  readonly encoding?: CodeEventEncodingType | null;
+  readonly scenario?: TextDesignatorType | null;
+  readonly version?: NoVersionType | null;
+  readonly revision?: DateTimeType | null;
+  readonly annotation?: readonly (NotePropertyType | null)[];
+  readonly causeEvent?: EventPropertyTypeType | null;
+  readonly documentAIS?: readonly (AISPublicationPropertyType | null)[];
+  readonly textNOTAM?: readonly (NOTAMPropertyTypeType | null)[];
+  readonly extension?: readonly EventTimeSliceTypeTypeExtension[];
+}
+
+export interface EventTimeSliceTypeTypeExtension {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NOTAMPropertyTypeType extends AbstractAIXMPropertyType {
+  readonly NOTAM: NOTAMTypeType;
+}
+
+/**
+ * @xmlRoot NOTAM
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NOTAMElement extends NOTAMTypeType {
+  /** @xmlKind NOTAM */
+  readonly kind: "event51:NOTAM";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NOTAMTypeType extends AbstractAIXMObjectType {
+  readonly series?: CodeUpperAlphaType | null;
+  readonly number?: NoNumberType | null;
+  readonly year?: DateYearType | null;
+  readonly type?: CodeNOTAMTypeType | null;
+  readonly issued?: DateTimeType | null;
+  readonly referredSeries?: CodeUpperAlphaType | null;
+  readonly referredNumber?: NoNumberType | null;
+  readonly referredYear?: DateYearType | null;
+  readonly affectedFIR?: TextNOTAMTypeType | null;
+  readonly selectionCode?: TextNOTAMTypeType | null;
+  readonly traffic?: TextNOTAMTypeType | null;
+  readonly purpose?: TextNOTAMTypeType | null;
+  readonly scope?: TextNOTAMTypeType | null;
+  readonly minimumFL?: TextNOTAMTypeType | null;
+  readonly maximumFL?: TextNOTAMTypeType | null;
+  readonly coordinates?: TextNOTAMTypeType | null;
+  readonly radius?: TextNOTAMTypeType | null;
+  readonly location?: TextNOTAMTypeType | null;
+  readonly effectiveStart?: TextNOTAMTypeType | null;
+  readonly effectiveEnd?: TextNOTAMTypeType | null;
+  readonly schedule?: TextNOTAMTypeType | null;
+  readonly text?: TextNOTAMTypeType | null;
+  readonly lowerLimit?: TextNOTAMTypeType | null;
+  readonly upperLimit?: TextNOTAMTypeType | null;
+  readonly annotation?: readonly (NotePropertyType | null)[];
+  readonly publisherNOF?: UnitPropertyType | null;
+  readonly translation?: readonly (NOTAMTranslationPropertyType | null)[];
+  readonly extension?: readonly NOTAMTypeTypeExtension[];
+}
+
+export interface NOTAMTypeTypeExtension {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AISPublicationPropertyType extends AbstractAIXMPropertyType {
+  readonly AIS_Publication: AISPublicationType;
+}
+
+/**
+ * @xmlRoot AIS_Publication
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AISPublication extends AISPublicationType {
+  /** @xmlKind AIS_Publication */
+  readonly kind: "event51:AIS_Publication";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AISPublicationType extends AbstractAIXMObjectType {
+  readonly type?: CodeAISPublicationType | null;
+  readonly series?: CodeUpperAlphaType | null;
+  readonly number?: NoNumberType | null;
+  readonly year?: DateYearType | null;
+  readonly issued?: DateTimeType | null;
+  readonly effectiveStart?: DateTimeType | null;
+  readonly effectiveEnd?: DateTimeType | null;
+  readonly content?: XHTMLType | null;
+  readonly annotation?: readonly (NotePropertyType | null)[];
+  readonly publisher?: UnitPropertyType | null;
+  readonly extension?: readonly AISPublicationTypeExtension[];
+}
+
+export interface AISPublicationTypeExtension {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NOTAMTranslationPropertyType extends AbstractAIXMPropertyType {
+  readonly NOTAMTranslation: NOTAMTranslationType;
+}
+
+/**
+ * @xmlRoot NOTAMTranslation
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NOTAMTranslation extends NOTAMTranslationType {
+  /** @xmlKind NOTAMTranslation */
+  readonly kind: "event51:NOTAMTranslation";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NOTAMTranslationType extends AbstractAIXMObjectType {
+  readonly type?: CodeNOTAMTranslationType | null;
+  readonly language?: CodeLanguageType | null;
+  readonly simpleText?: TextNOTAMTypeType | null;
+  readonly formattedText?: XHTMLType | null;
+  readonly annotation?: readonly (NotePropertyType | null)[];
+  readonly extension?: readonly NOTAMTranslationTypeExtension[];
+}
+
+export interface NOTAMTranslationTypeExtension {
+  /**
+   * @xmlAttribute
+   * @default false
+   */
+  readonly owns?: boolean;
+}
+
+/**
+ * @xmlRoot RunwayProtectAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayProtectAreaExtensionElement extends RunwayProtectAreaExtensionTypeType {
+  /** @xmlKind RunwayProtectAreaExtension */
+  readonly kind: "event51:RunwayProtectAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayProtectAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayDirectionExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayDirectionExtensionElement extends RunwayDirectionExtensionTypeType {
+  /** @xmlKind RunwayDirectionExtension */
+  readonly kind: "event51:RunwayDirectionExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayDirectionExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayCentrelinePointExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayCentrelinePointExtensionElement extends RunwayCentrelinePointExtensionTypeType {
+  /** @xmlKind RunwayCentrelinePointExtension */
+  readonly kind: "event51:RunwayCentrelinePointExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayCentrelinePointExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayExtensionElement extends RunwayExtensionTypeType {
+  /** @xmlKind RunwayExtension */
+  readonly kind: "event51:RunwayExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ArrestingGearExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ArrestingGearExtensionElement extends ArrestingGearExtensionTypeType {
+  /** @xmlKind ArrestingGearExtension */
+  readonly kind: "event51:ArrestingGearExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ArrestingGearExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayElementExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayElementExtensionElement extends RunwayElementExtensionTypeType {
+  /** @xmlKind RunwayElementExtension */
+  readonly kind: "event51:RunwayElementExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayElementExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot VisualGlideSlopeIndicatorExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface VisualGlideSlopeIndicatorExtensionElement extends VisualGlideSlopeIndicatorExtensionTypeType {
+  /** @xmlKind VisualGlideSlopeIndicatorExtension */
+  readonly kind: "event51:VisualGlideSlopeIndicatorExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface VisualGlideSlopeIndicatorExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayVisualRangeExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayVisualRangeExtensionElement extends RunwayVisualRangeExtensionTypeType {
+  /** @xmlKind RunwayVisualRangeExtension */
+  readonly kind: "event51:RunwayVisualRangeExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayVisualRangeExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayBlastPadExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayBlastPadExtensionElement extends RunwayBlastPadExtensionTypeType {
+  /** @xmlKind RunwayBlastPadExtension */
+  readonly kind: "event51:RunwayBlastPadExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayBlastPadExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiHoldingPositionExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiHoldingPositionExtensionElement extends TaxiHoldingPositionExtensionTypeType {
+  /** @xmlKind TaxiHoldingPositionExtension */
+  readonly kind: "event51:TaxiHoldingPositionExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiHoldingPositionExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiwayExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiwayExtensionElement extends TaxiwayExtensionTypeType {
+  /** @xmlKind TaxiwayExtension */
+  readonly kind: "event51:TaxiwayExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiwayExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiwayElementExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiwayElementExtensionElement extends TaxiwayElementExtensionTypeType {
+  /** @xmlKind TaxiwayElementExtension */
+  readonly kind: "event51:TaxiwayElementExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiwayElementExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GuidanceLineExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GuidanceLineExtensionElement extends GuidanceLineExtensionTypeType {
+  /** @xmlKind GuidanceLineExtension */
+  readonly kind: "event51:GuidanceLineExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GuidanceLineExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApronExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApronExtensionElement extends ApronExtensionTypeType {
+  /** @xmlKind ApronExtension */
+  readonly kind: "event51:ApronExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApronExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApronElementExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApronElementExtensionElement extends ApronElementExtensionTypeType {
+  /** @xmlKind ApronElementExtension */
+  readonly kind: "event51:ApronElementExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApronElementExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AircraftStandExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AircraftStandExtensionElement extends AircraftStandExtensionTypeType {
+  /** @xmlKind AircraftStandExtension */
+  readonly kind: "event51:AircraftStandExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AircraftStandExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RoadExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RoadExtensionElement extends RoadExtensionTypeType {
+  /** @xmlKind RoadExtension */
+  readonly kind: "event51:RoadExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RoadExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DeicingAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DeicingAreaExtensionElement extends DeicingAreaExtensionTypeType {
+  /** @xmlKind DeicingAreaExtension */
+  readonly kind: "event51:DeicingAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DeicingAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot PassengerLoadingBridgeExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface PassengerLoadingBridgeExtensionElement extends PassengerLoadingBridgeExtensionTypeType {
+  /** @xmlKind PassengerLoadingBridgeExtension */
+  readonly kind: "event51:PassengerLoadingBridgeExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface PassengerLoadingBridgeExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TouchDownLiftOffSafeAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TouchDownLiftOffSafeAreaExtensionElement extends TouchDownLiftOffSafeAreaExtensionTypeType {
+  /** @xmlKind TouchDownLiftOffSafeAreaExtension */
+  readonly kind: "event51:TouchDownLiftOffSafeAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TouchDownLiftOffSafeAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TouchDownLiftOffExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TouchDownLiftOffExtensionElement extends TouchDownLiftOffExtensionTypeType {
+  /** @xmlKind TouchDownLiftOffExtension */
+  readonly kind: "event51:TouchDownLiftOffExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TouchDownLiftOffExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GroundLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GroundLightSystemExtension extends GroundLightSystemExtensionType {
+  /** @xmlKind GroundLightSystemExtension */
+  readonly kind: "event51:GroundLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GroundLightSystemExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApronLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApronLightSystemExtensionElement extends ApronLightSystemExtensionTypeType {
+  /** @xmlKind ApronLightSystemExtension */
+  readonly kind: "event51:ApronLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApronLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiwayLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiwayLightSystemExtensionElement extends TaxiwayLightSystemExtensionTypeType {
+  /** @xmlKind TaxiwayLightSystemExtension */
+  readonly kind: "event51:TaxiwayLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiwayLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayDirectionLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayDirectionLightSystemExtensionElement extends RunwayDirectionLightSystemExtensionTypeType {
+  /** @xmlKind RunwayDirectionLightSystemExtension */
+  readonly kind: "event51:RunwayDirectionLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayDirectionLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TouchDownLiftOffLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TouchDownLiftOffLightSystemExtensionElement extends TouchDownLiftOffLightSystemExtensionTypeType {
+  /** @xmlKind TouchDownLiftOffLightSystemExtension */
+  readonly kind: "event51:TouchDownLiftOffLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TouchDownLiftOffLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GuidanceLineLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GuidanceLineLightSystemExtensionElement extends GuidanceLineLightSystemExtensionTypeType {
+  /** @xmlKind GuidanceLineLightSystemExtension */
+  readonly kind: "event51:GuidanceLineLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GuidanceLineLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayProtectAreaLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayProtectAreaLightSystemExtensionElement extends RunwayProtectAreaLightSystemExtensionTypeType {
+  /** @xmlKind RunwayProtectAreaLightSystemExtension */
+  readonly kind: "event51:RunwayProtectAreaLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayProtectAreaLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiHoldingPositionLightSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiHoldingPositionLightSystemExtensionElement extends TaxiHoldingPositionLightSystemExtensionTypeType {
+  /** @xmlKind TaxiHoldingPositionLightSystemExtension */
+  readonly kind: "event51:TaxiHoldingPositionLightSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiHoldingPositionLightSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApproachLightingSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApproachLightingSystemExtensionElement extends ApproachLightingSystemExtensionTypeType {
+  /** @xmlKind ApproachLightingSystemExtension */
+  readonly kind: "event51:ApproachLightingSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApproachLightingSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot MarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface MarkingExtension extends MarkingExtensionType {
+  /** @xmlKind MarkingExtension */
+  readonly kind: "event51:MarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface MarkingExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiwayMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiwayMarkingExtensionElement extends TaxiwayMarkingExtensionTypeType {
+  /** @xmlKind TaxiwayMarkingExtension */
+  readonly kind: "event51:TaxiwayMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiwayMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApronMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApronMarkingExtensionElement extends ApronMarkingExtensionTypeType {
+  /** @xmlKind ApronMarkingExtension */
+  readonly kind: "event51:ApronMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApronMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportProtectionAreaMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportProtectionAreaMarkingExtensionElement extends AirportProtectionAreaMarkingExtensionTypeType {
+  /** @xmlKind AirportProtectionAreaMarkingExtension */
+  readonly kind: "event51:AirportProtectionAreaMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportProtectionAreaMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TouchDownLiftOffMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TouchDownLiftOffMarkingExtensionElement extends TouchDownLiftOffMarkingExtensionTypeType {
+  /** @xmlKind TouchDownLiftOffMarkingExtension */
+  readonly kind: "event51:TouchDownLiftOffMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TouchDownLiftOffMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RunwayMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RunwayMarkingExtensionElement extends RunwayMarkingExtensionTypeType {
+  /** @xmlKind RunwayMarkingExtension */
+  readonly kind: "event51:RunwayMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RunwayMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GuidanceLineMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GuidanceLineMarkingExtensionElement extends GuidanceLineMarkingExtensionTypeType {
+  /** @xmlKind GuidanceLineMarkingExtension */
+  readonly kind: "event51:GuidanceLineMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GuidanceLineMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DeicingAreaMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DeicingAreaMarkingExtensionElement extends DeicingAreaMarkingExtensionTypeType {
+  /** @xmlKind DeicingAreaMarkingExtension */
+  readonly kind: "event51:DeicingAreaMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DeicingAreaMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TaxiHoldingPositionMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TaxiHoldingPositionMarkingExtensionElement extends TaxiHoldingPositionMarkingExtensionTypeType {
+  /** @xmlKind TaxiHoldingPositionMarkingExtension */
+  readonly kind: "event51:TaxiHoldingPositionMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TaxiHoldingPositionMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandMarkingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandMarkingExtensionElement extends StandMarkingExtensionTypeType {
+  /** @xmlKind StandMarkingExtension */
+  readonly kind: "event51:StandMarkingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandMarkingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot FloatingDockSiteExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface FloatingDockSiteExtensionElement extends FloatingDockSiteExtensionTypeType {
+  /** @xmlKind FloatingDockSiteExtension */
+  readonly kind: "event51:FloatingDockSiteExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface FloatingDockSiteExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot MarkingBuoyExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface MarkingBuoyExtensionElement extends MarkingBuoyExtensionTypeType {
+  /** @xmlKind MarkingBuoyExtension */
+  readonly kind: "event51:MarkingBuoyExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface MarkingBuoyExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SeaplaneLandingAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SeaplaneLandingAreaExtensionElement extends SeaplaneLandingAreaExtensionTypeType {
+  /** @xmlKind SeaplaneLandingAreaExtension */
+  readonly kind: "event51:SeaplaneLandingAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SeaplaneLandingAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SeaplaneRampSiteExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SeaplaneRampSiteExtensionElement extends SeaplaneRampSiteExtensionTypeType {
+  /** @xmlKind SeaplaneRampSiteExtension */
+  readonly kind: "event51:SeaplaneRampSiteExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SeaplaneRampSiteExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot WorkAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface WorkAreaExtensionElement extends WorkAreaExtensionTypeType {
+  /** @xmlKind WorkAreaExtension */
+  readonly kind: "event51:WorkAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface WorkAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SurveyControlPointExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SurveyControlPointExtensionElement extends SurveyControlPointExtensionTypeType {
+  /** @xmlKind SurveyControlPointExtension */
+  readonly kind: "event51:SurveyControlPointExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SurveyControlPointExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NonMovementAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NonMovementAreaExtensionElement extends NonMovementAreaExtensionTypeType {
+  /** @xmlKind NonMovementAreaExtension */
+  readonly kind: "event51:NonMovementAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NonMovementAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportHeliportProtectionAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportHeliportProtectionAreaExtension extends AirportHeliportProtectionAreaExtensionType {
+  /** @xmlKind AirportHeliportProtectionAreaExtension */
+  readonly kind: "event51:AirportHeliportProtectionAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportHeliportProtectionAreaExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportHeliportCollocationExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportHeliportCollocationExtensionElement extends AirportHeliportCollocationExtensionTypeType {
+  /** @xmlKind AirportHeliportCollocationExtension */
+  readonly kind: "event51:AirportHeliportCollocationExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportHeliportCollocationExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportHeliportExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportHeliportExtensionElement extends AirportHeliportExtensionTypeType {
+  /** @xmlKind AirportHeliportExtension */
+  readonly kind: "event51:AirportHeliportExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportHeliportExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AltimeterSourceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AltimeterSourceExtensionElement extends AltimeterSourceExtensionTypeType {
+  /** @xmlKind AltimeterSourceExtension */
+  readonly kind: "event51:AltimeterSourceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AltimeterSourceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportHotSpotExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportHotSpotExtensionElement extends AirportHotSpotExtensionTypeType {
+  /** @xmlKind AirportHotSpotExtension */
+  readonly kind: "event51:AirportHotSpotExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportHotSpotExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AuthorityForAirspaceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AuthorityForAirspaceExtensionElement extends AuthorityForAirspaceExtensionTypeType {
+  /** @xmlKind AuthorityForAirspaceExtension */
+  readonly kind: "event51:AuthorityForAirspaceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AuthorityForAirspaceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirspaceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirspaceExtensionElement extends AirspaceExtensionTypeType {
+  /** @xmlKind AirspaceExtension */
+  readonly kind: "event51:AirspaceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirspaceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GeoBorderExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GeoBorderExtensionElement extends GeoBorderExtensionTypeType {
+  /** @xmlKind GeoBorderExtension */
+  readonly kind: "event51:GeoBorderExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GeoBorderExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot PrecisionApproachRadarExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface PrecisionApproachRadarExtensionElement extends PrecisionApproachRadarExtensionTypeType {
+  /** @xmlKind PrecisionApproachRadarExtension */
+  readonly kind: "event51:PrecisionApproachRadarExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface PrecisionApproachRadarExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot PrimarySurveillanceRadarExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface PrimarySurveillanceRadarExtensionElement extends PrimarySurveillanceRadarExtensionTypeType {
+  /** @xmlKind PrimarySurveillanceRadarExtension */
+  readonly kind: "event51:PrimarySurveillanceRadarExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface PrimarySurveillanceRadarExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RadarEquipmentExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RadarEquipmentExtension extends RadarEquipmentExtensionType {
+  /** @xmlKind RadarEquipmentExtension */
+  readonly kind: "event51:RadarEquipmentExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RadarEquipmentExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RadarSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RadarSystemExtensionElement extends RadarSystemExtensionTypeType {
+  /** @xmlKind RadarSystemExtension */
+  readonly kind: "event51:RadarSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RadarSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SecondarySurveillanceRadarExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SecondarySurveillanceRadarExtensionElement extends SecondarySurveillanceRadarExtensionTypeType {
+  /** @xmlKind SecondarySurveillanceRadarExtension */
+  readonly kind: "event51:SecondarySurveillanceRadarExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SecondarySurveillanceRadarExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SurveillanceRadarExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SurveillanceRadarExtension extends SurveillanceRadarExtensionType {
+  /** @xmlKind SurveillanceRadarExtension */
+  readonly kind: "event51:SurveillanceRadarExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SurveillanceRadarExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot HoldingAssessmentExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface HoldingAssessmentExtensionElement extends HoldingAssessmentExtensionTypeType {
+  /** @xmlKind HoldingAssessmentExtension */
+  readonly kind: "event51:HoldingAssessmentExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface HoldingAssessmentExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandardLevelTableExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandardLevelTableExtensionElement extends StandardLevelTableExtensionTypeType {
+  /** @xmlKind StandardLevelTableExtension */
+  readonly kind: "event51:StandardLevelTableExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandardLevelTableExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandardLevelSectorExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandardLevelSectorExtensionElement extends StandardLevelSectorExtensionTypeType {
+  /** @xmlKind StandardLevelSectorExtension */
+  readonly kind: "event51:StandardLevelSectorExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandardLevelSectorExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandardLevelColumnExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandardLevelColumnExtensionElement extends StandardLevelColumnExtensionTypeType {
+  /** @xmlKind StandardLevelColumnExtension */
+  readonly kind: "event51:StandardLevelColumnExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandardLevelColumnExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RadioFrequencyAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RadioFrequencyAreaExtensionElement extends RadioFrequencyAreaExtensionTypeType {
+  /** @xmlKind RadioFrequencyAreaExtension */
+  readonly kind: "event51:RadioFrequencyAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RadioFrequencyAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SpecialDateExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SpecialDateExtensionElement extends SpecialDateExtensionTypeType {
+  /** @xmlKind SpecialDateExtension */
+  readonly kind: "event51:SpecialDateExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SpecialDateExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ServiceExtension extends ServiceExtensionType {
+  /** @xmlKind ServiceExtension */
+  readonly kind: "event51:ServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ServiceExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RadioCommunicationChannelExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RadioCommunicationChannelExtensionElement extends RadioCommunicationChannelExtensionTypeType {
+  /** @xmlKind RadioCommunicationChannelExtension */
+  readonly kind: "event51:RadioCommunicationChannelExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RadioCommunicationChannelExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot PilotControlledLightingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface PilotControlledLightingExtensionElement extends PilotControlledLightingExtensionTypeType {
+  /** @xmlKind PilotControlledLightingExtension */
+  readonly kind: "event51:PilotControlledLightingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface PilotControlledLightingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot InformationServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface InformationServiceExtensionElement extends InformationServiceExtensionTypeType {
+  /** @xmlKind InformationServiceExtension */
+  readonly kind: "event51:InformationServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface InformationServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TrafficSeparationServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TrafficSeparationServiceExtension extends TrafficSeparationServiceExtensionType {
+  /** @xmlKind TrafficSeparationServiceExtension */
+  readonly kind: "event51:TrafficSeparationServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TrafficSeparationServiceExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GroundTrafficControlServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GroundTrafficControlServiceExtensionElement extends GroundTrafficControlServiceExtensionTypeType {
+  /** @xmlKind GroundTrafficControlServiceExtension */
+  readonly kind: "event51:GroundTrafficControlServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GroundTrafficControlServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirTrafficControlServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirTrafficControlServiceExtensionElement extends AirTrafficControlServiceExtensionTypeType {
+  /** @xmlKind AirTrafficControlServiceExtension */
+  readonly kind: "event51:AirTrafficControlServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirTrafficControlServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirTrafficManagementServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirTrafficManagementServiceExtensionElement extends AirTrafficManagementServiceExtensionTypeType {
+  /** @xmlKind AirTrafficManagementServiceExtension */
+  readonly kind: "event51:AirTrafficManagementServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirTrafficManagementServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SearchRescueServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SearchRescueServiceExtensionElement extends SearchRescueServiceExtensionTypeType {
+  /** @xmlKind SearchRescueServiceExtension */
+  readonly kind: "event51:SearchRescueServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SearchRescueServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportGroundServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportGroundServiceExtension extends AirportGroundServiceExtensionType {
+  /** @xmlKind AirportGroundServiceExtension */
+  readonly kind: "event51:AirportGroundServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportGroundServiceExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot PassengerServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface PassengerServiceExtensionElement extends PassengerServiceExtensionTypeType {
+  /** @xmlKind PassengerServiceExtension */
+  readonly kind: "event51:PassengerServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface PassengerServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AircraftGroundServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AircraftGroundServiceExtensionElement extends AircraftGroundServiceExtensionTypeType {
+  /** @xmlKind AircraftGroundServiceExtension */
+  readonly kind: "event51:AircraftGroundServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AircraftGroundServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot FireFightingServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface FireFightingServiceExtensionElement extends FireFightingServiceExtensionTypeType {
+  /** @xmlKind FireFightingServiceExtension */
+  readonly kind: "event51:FireFightingServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface FireFightingServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportClearanceServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportClearanceServiceExtensionElement extends AirportClearanceServiceExtensionTypeType {
+  /** @xmlKind AirportClearanceServiceExtension */
+  readonly kind: "event51:AirportClearanceServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportClearanceServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirportSuppliesServiceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirportSuppliesServiceExtensionElement extends AirportSuppliesServiceExtensionTypeType {
+  /** @xmlKind AirportSuppliesServiceExtension */
+  readonly kind: "event51:AirportSuppliesServiceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirportSuppliesServiceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AngleIndicationExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AngleIndicationExtensionElement extends AngleIndicationExtensionTypeType {
+  /** @xmlKind AngleIndicationExtension */
+  readonly kind: "event51:AngleIndicationExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AngleIndicationExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DistanceIndicationExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DistanceIndicationExtensionElement extends DistanceIndicationExtensionTypeType {
+  /** @xmlKind DistanceIndicationExtension */
+  readonly kind: "event51:DistanceIndicationExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DistanceIndicationExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AzimuthExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AzimuthExtensionElement extends AzimuthExtensionTypeType {
+  /** @xmlKind AzimuthExtension */
+  readonly kind: "event51:AzimuthExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AzimuthExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot CheckpointINSExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface CheckpointINSExtensionElement extends CheckpointINSExtensionTypeType {
+  /** @xmlKind CheckpointINSExtension */
+  readonly kind: "event51:CheckpointINSExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface CheckpointINSExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot CheckpointVORExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface CheckpointVORExtensionElement extends CheckpointVORExtensionTypeType {
+  /** @xmlKind CheckpointVORExtension */
+  readonly kind: "event51:CheckpointVORExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface CheckpointVORExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DMEExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DMEExtensionElement extends DMEExtensionTypeType {
+  /** @xmlKind DMEExtension */
+  readonly kind: "event51:DMEExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DMEExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ElevationExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ElevationExtensionElement extends ElevationExtensionTypeType {
+  /** @xmlKind ElevationExtension */
+  readonly kind: "event51:ElevationExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ElevationExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot GlidepathExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface GlidepathExtensionElement extends GlidepathExtensionTypeType {
+  /** @xmlKind GlidepathExtension */
+  readonly kind: "event51:GlidepathExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface GlidepathExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot LocalizerExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface LocalizerExtensionElement extends LocalizerExtensionTypeType {
+  /** @xmlKind LocalizerExtension */
+  readonly kind: "event51:LocalizerExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface LocalizerExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot MarkerBeaconExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface MarkerBeaconExtensionElement extends MarkerBeaconExtensionTypeType {
+  /** @xmlKind MarkerBeaconExtension */
+  readonly kind: "event51:MarkerBeaconExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface MarkerBeaconExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NavaidExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NavaidExtensionElement extends NavaidExtensionTypeType {
+  /** @xmlKind NavaidExtension */
+  readonly kind: "event51:NavaidExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NavaidExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NavaidEquipmentExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NavaidEquipmentExtension extends NavaidEquipmentExtensionType {
+  /** @xmlKind NavaidEquipmentExtension */
+  readonly kind: "event51:NavaidEquipmentExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NavaidEquipmentExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NavigationSystemCheckpointExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NavigationSystemCheckpointExtension extends NavigationSystemCheckpointExtensionType {
+  /** @xmlKind NavigationSystemCheckpointExtension */
+  readonly kind: "event51:NavigationSystemCheckpointExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NavigationSystemCheckpointExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SDFExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SDFExtensionElement extends SDFExtensionTypeType {
+  /** @xmlKind SDFExtension */
+  readonly kind: "event51:SDFExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SDFExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NDBExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NDBExtensionElement extends NDBExtensionTypeType {
+  /** @xmlKind NDBExtension */
+  readonly kind: "event51:NDBExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NDBExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SpecialNavigationStationExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SpecialNavigationStationExtensionElement extends SpecialNavigationStationExtensionTypeType {
+  /** @xmlKind SpecialNavigationStationExtension */
+  readonly kind: "event51:SpecialNavigationStationExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SpecialNavigationStationExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot VORExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface VORExtensionElement extends VORExtensionTypeType {
+  /** @xmlKind VORExtension */
+  readonly kind: "event51:VORExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface VORExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TACANExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TACANExtensionElement extends TACANExtensionTypeType {
+  /** @xmlKind TACANExtension */
+  readonly kind: "event51:TACANExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TACANExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SpecialNavigationSystemExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SpecialNavigationSystemExtensionElement extends SpecialNavigationSystemExtensionTypeType {
+  /** @xmlKind SpecialNavigationSystemExtension */
+  readonly kind: "event51:SpecialNavigationSystemExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SpecialNavigationSystemExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DirectionFinderExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DirectionFinderExtensionElement extends DirectionFinderExtensionTypeType {
+  /** @xmlKind DirectionFinderExtension */
+  readonly kind: "event51:DirectionFinderExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DirectionFinderExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DesignatedPointExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DesignatedPointExtensionElement extends DesignatedPointExtensionTypeType {
+  /** @xmlKind DesignatedPointExtension */
+  readonly kind: "event51:DesignatedPointExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DesignatedPointExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SignificantPointInAirspaceExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SignificantPointInAirspaceExtensionElement extends SignificantPointInAirspaceExtensionTypeType {
+  /** @xmlKind SignificantPointInAirspaceExtension */
+  readonly kind: "event51:SignificantPointInAirspaceExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SignificantPointInAirspaceExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AeronauticalGroundLightExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AeronauticalGroundLightExtensionElement extends AeronauticalGroundLightExtensionTypeType {
+  /** @xmlKind AeronauticalGroundLightExtension */
+  readonly kind: "event51:AeronauticalGroundLightExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AeronauticalGroundLightExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot OrganisationAuthorityExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface OrganisationAuthorityExtensionElement extends OrganisationAuthorityExtensionTypeType {
+  /** @xmlKind OrganisationAuthorityExtension */
+  readonly kind: "event51:OrganisationAuthorityExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface OrganisationAuthorityExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot UnitExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface UnitExtensionElement extends UnitExtensionTypeType {
+  /** @xmlKind UnitExtension */
+  readonly kind: "event51:UnitExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface UnitExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ObstacleAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ObstacleAreaExtensionElement extends ObstacleAreaExtensionTypeType {
+  /** @xmlKind ObstacleAreaExtension */
+  readonly kind: "event51:ObstacleAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ObstacleAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot VerticalStructureExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface VerticalStructureExtensionElement extends VerticalStructureExtensionTypeType {
+  /** @xmlKind VerticalStructureExtension */
+  readonly kind: "event51:VerticalStructureExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface VerticalStructureExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot CirclingAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface CirclingAreaExtensionElement extends CirclingAreaExtensionTypeType {
+  /** @xmlKind CirclingAreaExtension */
+  readonly kind: "event51:CirclingAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface CirclingAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot TerminalArrivalAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface TerminalArrivalAreaExtensionElement extends TerminalArrivalAreaExtensionTypeType {
+  /** @xmlKind TerminalArrivalAreaExtension */
+  readonly kind: "event51:TerminalArrivalAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface TerminalArrivalAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot InstrumentApproachProcedureExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface InstrumentApproachProcedureExtensionElement extends InstrumentApproachProcedureExtensionTypeType {
+  /** @xmlKind InstrumentApproachProcedureExtension */
+  readonly kind: "event51:InstrumentApproachProcedureExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface InstrumentApproachProcedureExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandardInstrumentDepartureExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandardInstrumentDepartureExtensionElement extends StandardInstrumentDepartureExtensionTypeType {
+  /** @xmlKind StandardInstrumentDepartureExtension */
+  readonly kind: "event51:StandardInstrumentDepartureExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandardInstrumentDepartureExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NavigationAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NavigationAreaExtensionElement extends NavigationAreaExtensionTypeType {
+  /** @xmlKind NavigationAreaExtension */
+  readonly kind: "event51:NavigationAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NavigationAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot StandardInstrumentArrivalExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface StandardInstrumentArrivalExtensionElement extends StandardInstrumentArrivalExtensionTypeType {
+  /** @xmlKind StandardInstrumentArrivalExtension */
+  readonly kind: "event51:StandardInstrumentArrivalExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface StandardInstrumentArrivalExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ProcedureExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ProcedureExtension extends ProcedureExtensionType {
+  /** @xmlKind ProcedureExtension */
+  readonly kind: "event51:ProcedureExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ProcedureExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot NavigationAreaRestrictionExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface NavigationAreaRestrictionExtensionElement extends NavigationAreaRestrictionExtensionTypeType {
+  /** @xmlKind NavigationAreaRestrictionExtension */
+  readonly kind: "event51:NavigationAreaRestrictionExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface NavigationAreaRestrictionExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SegmentLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SegmentLegExtension extends SegmentLegExtensionType {
+  /** @xmlKind SegmentLegExtension */
+  readonly kind: "event51:SegmentLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SegmentLegExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ApproachLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ApproachLegExtension extends ApproachLegExtensionType {
+  /** @xmlKind ApproachLegExtension */
+  readonly kind: "event51:ApproachLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ApproachLegExtensionType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ArrivalFeederLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ArrivalFeederLegExtensionElement extends ArrivalFeederLegExtensionTypeType {
+  /** @xmlKind ArrivalFeederLegExtension */
+  readonly kind: "event51:ArrivalFeederLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ArrivalFeederLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ArrivalLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ArrivalLegExtensionElement extends ArrivalLegExtensionTypeType {
+  /** @xmlKind ArrivalLegExtension */
+  readonly kind: "event51:ArrivalLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ArrivalLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot DepartureLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface DepartureLegExtensionElement extends DepartureLegExtensionTypeType {
+  /** @xmlKind DepartureLegExtension */
+  readonly kind: "event51:DepartureLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface DepartureLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot FinalLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface FinalLegExtensionElement extends FinalLegExtensionTypeType {
+  /** @xmlKind FinalLegExtension */
+  readonly kind: "event51:FinalLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface FinalLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot InitialLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface InitialLegExtensionElement extends InitialLegExtensionTypeType {
+  /** @xmlKind InitialLegExtension */
+  readonly kind: "event51:InitialLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface InitialLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot IntermediateLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface IntermediateLegExtensionElement extends IntermediateLegExtensionTypeType {
+  /** @xmlKind IntermediateLegExtension */
+  readonly kind: "event51:IntermediateLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface IntermediateLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot MissedApproachLegExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface MissedApproachLegExtensionElement extends MissedApproachLegExtensionTypeType {
+  /** @xmlKind MissedApproachLegExtension */
+  readonly kind: "event51:MissedApproachLegExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface MissedApproachLegExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ProcedureDMEExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ProcedureDMEExtensionElement extends ProcedureDMEExtensionTypeType {
+  /** @xmlKind ProcedureDMEExtension */
+  readonly kind: "event51:ProcedureDMEExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ProcedureDMEExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot SafeAltitudeAreaExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface SafeAltitudeAreaExtensionElement extends SafeAltitudeAreaExtensionTypeType {
+  /** @xmlKind SafeAltitudeAreaExtension */
+  readonly kind: "event51:SafeAltitudeAreaExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface SafeAltitudeAreaExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot HoldingPatternExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface HoldingPatternExtensionElement extends HoldingPatternExtensionTypeType {
+  /** @xmlKind HoldingPatternExtension */
+  readonly kind: "event51:HoldingPatternExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface HoldingPatternExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot UnplannedHoldingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface UnplannedHoldingExtensionElement extends UnplannedHoldingExtensionTypeType {
+  /** @xmlKind UnplannedHoldingExtension */
+  readonly kind: "event51:UnplannedHoldingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface UnplannedHoldingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AirspaceBorderCrossingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AirspaceBorderCrossingExtensionElement extends AirspaceBorderCrossingExtensionTypeType {
+  /** @xmlKind AirspaceBorderCrossingExtension */
+  readonly kind: "event51:AirspaceBorderCrossingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AirspaceBorderCrossingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot FlightRestrictionExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface FlightRestrictionExtensionElement extends FlightRestrictionExtensionTypeType {
+  /** @xmlKind FlightRestrictionExtension */
+  readonly kind: "event51:FlightRestrictionExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface FlightRestrictionExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RouteSegmentExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RouteSegmentExtensionElement extends RouteSegmentExtensionTypeType {
+  /** @xmlKind RouteSegmentExtension */
+  readonly kind: "event51:RouteSegmentExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RouteSegmentExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RouteDMEExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RouteDMEExtensionElement extends RouteDMEExtensionTypeType {
+  /** @xmlKind RouteDMEExtension */
+  readonly kind: "event51:RouteDMEExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RouteDMEExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RouteExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RouteExtensionElement extends RouteExtensionTypeType {
+  /** @xmlKind RouteExtension */
+  readonly kind: "event51:RouteExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RouteExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot ChangeOverPointExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface ChangeOverPointExtensionElement extends ChangeOverPointExtensionTypeType {
+  /** @xmlKind ChangeOverPointExtension */
+  readonly kind: "event51:ChangeOverPointExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface ChangeOverPointExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot AerialRefuellingExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface AerialRefuellingExtensionElement extends AerialRefuellingExtensionTypeType {
+  /** @xmlKind AerialRefuellingExtension */
+  readonly kind: "event51:AerialRefuellingExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface AerialRefuellingExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+/**
+ * @xmlRoot RulesProceduresExtension
+ * @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1
+ */
+export interface RulesProceduresExtensionElement extends RulesProceduresExtensionTypeType {
+  /** @xmlKind RulesProceduresExtension */
+  readonly kind: "event51:RulesProceduresExtension";
+}
+
+/** @xmlNamespace http://www.aixm.aero/schema/5.1/event ns1 */
+export interface RulesProceduresExtensionTypeType extends AbstractExtensionType {
+  readonly theEvent?: readonly (EventPropertyTypeType | null)[];
+}
+
+export type CodeNOTAMBaseTypeType = string;
+
+export interface CodeNOTAMTypeType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: CodeNOTAMBaseTypeType;
+}
+
+export type CodeNOTAMTranslationBaseType = string;
+
+export interface CodeNOTAMTranslationType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: CodeNOTAMTranslationBaseType;
+}
+
+export type CodeEventEncodingBaseType = string;
+
+export interface CodeEventEncodingType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: CodeEventEncodingBaseType;
+}
+
+export type CodeAISPublicationBaseType = string;
+
+export interface CodeAISPublicationType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: CodeAISPublicationBaseType;
+}
+
+export type TextNOTAMBaseTypeType = string;
+
+export interface TextNOTAMTypeType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: TextNOTAMBaseTypeType;
+}
+
+/** @pattern ^(?:[0-9]+((\.[0-9])+)*)$ */
+export type NoVersionBaseType = string;
+
+export interface NoVersionType {
+  /** @xmlAttribute */
+  readonly nilReason?: NilReasonEnumeration;
+  /** @xmlText */
+  readonly value: NoVersionBaseType;
 }
 
 export interface AnyType {

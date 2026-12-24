@@ -15,7 +15,7 @@ AIXM 5.1.1 comes first, then 5.2.
 - **Generated From the Whole Schema:** The types and parsers come from the AIXM schemas with all that these import, GML 3.2 included. `parseGml` of gml-ts would leave every property of AIXM as text.
 - **gml-ts Is for Geometry:** Use `@gml-ts/*` in `@aixm-ts/geojson` only. Curves and surfaces of AIXM can have `aixm:Curve` and the like in them, so they are not assignable to the types of `@gml-ts/gml32` and have to be converted.
 - **Same Names in Two Namespaces:** `Point`, `Curve` and `Surface` are in GML and in AIXM. Give those of AIXM the kinds `aixm:Point`, `aixm:Curve` and `aixm:Surface` with `kindNames` of `@xmlez/xsd-codegen`.
-- **Event Belongs to It:** A parser generated without the Event schema leaves out `event:Event`, and tells only `onReport`. Generate with it.
+- **Event Belongs to It:** A parser generated without the Event schema leaves out `event:Event`, and tells only `onReport`. Generate with it, and with version 1 of it, which files still use: its kinds begin with `event51:`.
 - **Never Lose Content Silently:** Keep it, or tell `onReport`.
 - **Size:** The generated parsers are megabytes of source. Keep every module free of side effects, and never import more than one version's parser into a version-specific entry point.
 
