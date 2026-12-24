@@ -50,9 +50,6 @@ target. Name a target to generate only that: `npm run generate -- aixm511`.
 
 ## Releasing
 
-Every package is still `private`, so nothing can be published. Remove that from a
-package when it is ready for its first release.
-
 All `@aixm-ts/*` packages share one version, managed with
 [changesets](https://github.com/changesets/changesets):
 

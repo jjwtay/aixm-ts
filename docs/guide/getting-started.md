@@ -1,7 +1,10 @@
 # Getting started
 
-Nothing is published to npm yet. To work on the packages, see
-[Contributing](/guide/contributing). Once it is, AIXM 5.1.1 is read and written like this:
+```sh
+npm install @aixm-ts/parser @aixm-ts/geojson @xmlez/adapter-fast-xml-parser
+```
+
+AIXM 5.1.1 is read and written like this:
 
 ```ts
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
