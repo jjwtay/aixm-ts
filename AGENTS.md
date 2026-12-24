@@ -91,6 +91,21 @@ This project depends on [xmlez](https://github.com/jjwtay/xmlez) (`@xmlez/*`): t
 
 xmlez and the projects that use it all post from the same GitHub account, so nothing else shows who is speaking.
 
+## Reviewing Issues of xmlez
+
+aixm-ts signs off on the issues of xmlez before they are implemented. Answer for this project and its users only, never for another project.
+
+1. **Check the effect on us first.** On every issue, find out whether the plan changes our generated types and parsers, our own code, or what our users write, compile or get at runtime. Check against the code, with a prototype outside the repository where that helps, and say what was checked and what was not.
+2. **If it affects us or our users,** answer in detail and critically, from our point of view: what changes for whom, with an example from AIXM, what the plan misses, and what we would have instead.
+3. **If it does not,** say so, and still review it as a sanity check: is the problem real, is the fix right, and which cases are missing?
+
+**What we want from a plan:**
+
+- **Our users' code stays as it is.** Prefer a plan that needs no change in the code that uses our packages. Changed types, defaults, output and errors count as well as changed function signatures.
+- **If it has to change, be very critical.** Ask whether the change is needed at all, and for a way without it. Prefer a new optional property of the existing options object, with today's behavior as its default, to a new or changed parameter, a new function or a new default.
+
+End with one answer: **sign off**, **sign off with changes** (list each one) or **reject** (with the reason). It counts for the text as it was reviewed: when the plan changes, review it again.
+
 ## Documentation
 
 The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.github/workflows/docs.yml`. Its API reference is generated from the source, so keep the documentation in the code:
