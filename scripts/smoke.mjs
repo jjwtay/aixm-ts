@@ -18,7 +18,7 @@ import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser"
 const resolved = import.meta.resolve("@aixm-ts/parser");
 assert.match(resolved, /\/dist\/index\.js$/, `not the built package: ${resolved}`);
 
-for (const module of [types511, parser, geojson]) {
+for (const module of [types511, geojson]) {
   assert.equal(typeof module, "object");
 }
 
@@ -29,6 +29,12 @@ const message = parseAIXMBasicMessage(
 );
 assert.ok(message.hasMember.length > 0);
 assert.deepEqual(parseAIXMBasicMessage(buildAIXMBasicMessage(message, adapter), adapter), message);
+
+const OLD = "../packages/parser/tests/fixtures/donlon-5.1/Donlon_excerpt.xml";
+const old = readFileSync(new URL(OLD, import.meta.url), "utf8");
+assert.equal(parser.detectAixmVersion(old, adapter), "5.1");
+const rebuilt = parser.buildAixm(parser.parseAixm(old, adapter), adapter);
+assert.equal(parser.detectAixmVersion(rebuilt, adapter), "5.1.1");
 
 const AIRPORT = "../packages/parser/tests/fixtures/donlon-2025/Donlon_EADH_AirportHeliport.xml";
 const airport = readFileSync(new URL(AIRPORT, import.meta.url), "utf8");

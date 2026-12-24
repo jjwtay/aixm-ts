@@ -7,14 +7,6 @@
   "rules": {
     "typescript/no-explicit-any": "error"
   },
-  "overrides": [
-    {
-      "files": ["packages/*/src/index.ts"],
-      "rules": {
-        "unicorn/no-empty-file": "off"
-      }
-    }
-  ],
   "ignorePatterns": [
     "**/dist/**",
     "**/node_modules/**",

@@ -1,0 +1,64 @@
+import { type XmlAdapter, XmlDataError, type XmlReadOptions } from "@xmlez/adapter";
+
+import { parseAIXMBasicMessage } from "../generated/aixm511.xml.js";
+import type { AixmDocument } from "../types.js";
+import { aixm51Namespaces } from "./aixm51-namespaces.js";
+import { rootName, versionOf } from "./version.js";
+
+/** The aliases of the caller with those of AIXM 5.1. Aliases are not chained, so one to 5.1 goes on to 5.1.1. */
+function withAixm51(aliases: XmlReadOptions["namespaceAliases"] = {}): Record<string, string> {
+  const own = Object.entries(aliases).map(([from, to]) => [from, aixm51Namespaces[to] ?? to]);
+  return { ...aixm51Namespaces, ...Object.fromEntries(own) };
+}
+
+/**
+ * Parses an AIXM message, an `<AIXMBasicMessage>`, as the version it is. AIXM 5.1.1
+ * and 5.1 are read, both into the types of 5.1.1, which has all of 5.1.
+ *
+ * When the version is known beforehand, `parseAIXMBasicMessage` of
+ * `@aixm-ts/parser/aixm511` reads it without the code for the versions that are
+ * added to this function later.
+ *
+ * @param xml - The document.
+ * @param adapter - Parses the XML, such as `fastXmlParserAdapter` from `@xmlez/adapter-fast-xml-parser`.
+ * @param options - How a document that differs from the schema is read: the
+ * `XmlReadOptions` of `@xmlez/adapter`. Use `onReport` to find out what is left out.
+ * @returns The message, with the version of its types.
+ * @throws `XmlDataError` from `@xmlez/adapter` when the document is not a message
+ * of these versions or does not fit the types, and what the adapter throws when
+ * `xml` is not well-formed.
+ *
+ * @example
+ * ```ts
+ * import { parseAixm } from "@aixm-ts/parser";
+ * import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+ *
+ * const { message } = parseAixm(xml, fastXmlParserAdapter);
+ * for (const { AbstractAIXMFeature: feature } of message.hasMember) {
+ *   console.log(feature?.kind, feature?.identifier?.value);
+ * }
+ * ```
+ */
+export function parseAixm(
+  xml: string,
+  adapter: XmlAdapter,
+  options: XmlReadOptions = {},
+): AixmDocument {
+  const document = adapter.parse(xml);
+  const root = rootName(document, options.namespaceAliases);
+  if (versionOf(root) === undefined) {
+    throw new XmlDataError(
+      "/",
+      `expected an <AIXMBasicMessage> of AIXM 5.1 or 5.1.1, got <${root}>`,
+    );
+  }
+  const parsed: XmlAdapter = {
+    parse: () => document,
+    serialize: (value) => adapter.serialize(value),
+  };
+  const namespaceAliases = withAixm51(options.namespaceAliases);
+  return {
+    version: "5.1.1",
+    message: parseAIXMBasicMessage(xml, parsed, { ...options, namespaceAliases }),
+  };
+}

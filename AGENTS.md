@@ -2,10 +2,10 @@
 
 ## Project Overview
 
-This repository houses the `@aixm-ts` packages: TypeScript types generated from the AIXM XML Schemas, one package per supported AIXM version, and packages built on them. Every package lives under `packages/*`. The main entry point of `@aixm-ts/parser` is still empty. Until it is not, `.oxlintrc.json` allows an empty `src/index.ts`: remove that override then.
+This repository houses the `@aixm-ts` packages: TypeScript types generated from the AIXM XML Schemas, one package per supported AIXM version, and packages built on them. Every package lives under `packages/*`.
 
 - **`@aixm-ts/aixm511`** (`packages/aixm511`): types for AIXM 5.1.1 with its Event extension. Types only.
-- **`@aixm-ts/parser`** (`packages/parser`): parses and builds AIXM, with an entry point for each version.
+- **`@aixm-ts/parser`** (`packages/parser`): parses and builds AIXM. The main entry point finds out the version, and each version has an entry point of its own.
 - **`@aixm-ts/geojson`** (`packages/geojson`): converts documents of `@aixm-ts/parser`, which is a peer dependency, to GeoJSON.
 
 AIXM 5.1.1 comes first, then 5.2.
