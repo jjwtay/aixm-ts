@@ -25,3 +25,16 @@ export interface Aixm52Document {
  * to those types.
  */
 export type AixmDocument = Aixm511Document | Aixm52Document;
+
+/** A message of any version, as {@link AixmDocument} has it. */
+export type AixmMessage = AixmDocument["message"];
+
+/** A feature of a message, such as an `AirportHeliport`. Compare `kind` to tell which. */
+export type AixmFeature = NonNullable<AixmMessage["hasMember"][number]["AbstractAIXMFeature"]>;
+
+/** The time slices of the feature `F`: `AirportHeliportTimeSliceType` for an `AirportHeliport`. */
+export type AixmTimeSlice<F extends AixmFeature = AixmFeature> = F extends {
+  readonly timeSlice: readonly (infer Property)[];
+}
+  ? Extract<Property[keyof Property], { readonly interpretation: string }>
+  : never;

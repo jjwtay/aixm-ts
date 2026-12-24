@@ -54,9 +54,8 @@ const geojson = toGeoJson(document.message);
 
 ## Plan
 
-1. Helpers: features by UUID, links between them, and the time slice of a date.
-2. `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
-   that draws them to a canvas.
+- `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
+  that draws them to a canvas.
 
 ## Development
 

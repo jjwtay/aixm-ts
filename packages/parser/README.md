@@ -32,6 +32,36 @@ else. `document.version` is the version of the types: `"5.2"`, or `"5.1.1"` for 
 others. Compare it to get the types of one version. What the versions have in common needs
 no comparison, as above. `detectAixmVersion(xml, adapter)` tells what the document itself is.
 
+## Time slices and links
+
+A feature has its properties in time slices, and links to other features by UUID.
+`timeSlicesAt` finds what is valid at a moment, and `indexFeatures` follows the links:
+
+```ts
+import { indexFeatures, timeSlicesAt } from "@aixm-ts/parser";
+
+const index = indexFeatures(document.message);
+const now = new Date();
+for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
+  if (feature?.kind === "Runway") {
+    const { baseline, tempDeltas } = timeSlicesAt(feature, now);
+    const [airport] = index.find(baseline?.associatedAirportHeliport);
+    console.log(baseline?.designator?.value, airport?.kind, tempDeltas.length);
+  }
+}
+```
+
+- **`baseline`** is the one that began last of those that are valid. The end of a baseline
+  is often left open, also when there is a next one. Corrections and cancellations count.
+- **`tempDeltas`** are the temporary changes, such as those of a digital NOTAM. Each has
+  only the properties that change, and they are not merged into the baseline.
+- **`find`** returns a list. It is empty when the feature is not in the message, and has
+  several entries when several members have time slices of the feature. `timeSlicesAt`
+  takes such a list too.
+
+Both work with the messages of every version, from `parseAixm` or an entry point for one
+version.
+
 ## One version only
 
 `@aixm-ts/parser/aixm511` has a parse and a build function for each global element of
