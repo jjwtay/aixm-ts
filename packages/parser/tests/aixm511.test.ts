@@ -3,7 +3,7 @@ import type { XmlReadReport } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "../src/aixm511.js";
+import { aixm51Namespaces, buildAIXMBasicMessage, parseAIXMBasicMessage } from "../src/aixm511.js";
 import { contentOf } from "./content.js";
 import { fixtures, readFixture } from "./fixtures.js";
 
@@ -17,14 +17,23 @@ function kindsOf(message: AIXMBasicMessage): (string | undefined)[] {
   return message.hasMember.map((member) => member.AbstractAIXMFeature?.kind);
 }
 
+const isAixm51 = (file: string) => file.startsWith("donlon-5.1/");
+/** The names of AIXM 5.1 as those of 5.1.1, in which it is written again. */
+const asAixm511 = (part: string) =>
+  Object.entries(aixm51Namespaces).reduce(
+    (text, [from, to]) => text.replaceAll(`{${from}}`, `{${to}}`),
+    part,
+  );
+
 describe.each(fixtures)("%s", (file) => {
   const xml = readFixture(file);
   const reports: XmlReadReport[] = [];
   const message = parseAIXMBasicMessage(xml, adapter, {
     onReport: (report) => reports.push(report),
+    ...(isAixm51(file) && { namespaceAliases: aixm51Namespaces }),
   });
   const built = buildAIXMBasicMessage(message, adapter);
-  const written = contentOf(xml);
+  const written = contentOf(xml).map(asAixm511).toSorted();
 
   it("has a feature in every member", () => {
     expect(message.hasMember.length).toBeGreaterThan(0);
@@ -67,6 +76,46 @@ describe("parseAIXMBasicMessage", () => {
     expect(slice?.textNOTAM?.[0]?.NOTAM.affectedFIR?.value).toBe("EAAD");
     const [extension] = airspace?.timeSlice[0]?.AirspaceTimeSlice.extension ?? [];
     expect(extension?.AbstractAirspaceExtension.kind).toBe("event51:AirspaceExtension");
+  });
+
+  describe("with a message of AIXM 5.1", () => {
+    const xml = readFixture("donlon-5.1/Donlon_excerpt.xml");
+
+    it("rejects it by default", () => {
+      expect(() => parseAIXMBasicMessage(xml, adapter)).toThrow(/expected root/);
+    });
+
+    it("reads it with aixm51Namespaces, Event included", () => {
+      const message = parseAIXMBasicMessage(xml, adapter, { namespaceAliases: aixm51Namespaces });
+      expect(kindsOf(message)).toEqual([
+        "Glidepath",
+        "VerticalStructure",
+        "RunwayProtectArea",
+        "StandardLevelTable",
+        "StandardLevelColumn",
+        "event51:Event",
+        "Airspace",
+      ]);
+    });
+
+    it("keeps a code that AIXM 5.1.1 spells in another way", () => {
+      const message = parseAIXMBasicMessage(
+        xml.replace(/(<aixm:StandardLevelTableTimeSlice[^]*?<aixm:name>)[^<]*/, "$1VFR_RVMS"),
+        adapter,
+        { namespaceAliases: aixm51Namespaces },
+      );
+      const [slice] = message.hasMember.flatMap(({ AbstractAIXMFeature: feature }) =>
+        feature?.kind === "StandardLevelTable" ? feature.timeSlice : [],
+      );
+      expect(slice?.StandardLevelTableTimeSlice.name?.value).toBe("VFR_RVMS");
+    });
+
+    it("still reads AIXM 5.1.1 with them", () => {
+      const other = readFixture("donlon-2025/Donlon_EADH_AirportHeliport.xml");
+      expect(
+        parseAIXMBasicMessage(other, adapter, { namespaceAliases: aixm51Namespaces }),
+      ).toStrictEqual(parseAIXMBasicMessage(other, adapter));
+    });
   });
 
   describe("with an extension that is not known", () => {
