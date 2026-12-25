@@ -1,3 +1,4 @@
+import type { parseAixm } from "@aixm-ts/parser";
 import type { Feature, FeatureCollection, Geometry, Position } from "geojson";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
@@ -5,6 +6,7 @@ import {
   type AixmProperties,
   CoordinatesError,
   toGeoJson,
+  type ToGeoJsonOptions,
   type ToGeoJsonReport,
 } from "../src/index.js";
 import { airspaceXml, featureXml, messageOf, readMessage, SQUARE, surfaceXml } from "./messages.js";
@@ -126,6 +128,20 @@ describe("what cannot be converted", () => {
 
   it("needs onReport to be reported", () => {
     expect(() => toGeoJson(message, { errors: "report" })).toThrow(TypeError);
+  });
+
+  it("is left out without a report when errors are ignored", () => {
+    const reports: ToGeoJsonReport[] = [];
+    const onReport = (report: ToGeoJsonReport) => reports.push(report);
+    const ignored = toGeoJson(message, { errors: "ignore" });
+    expect(ignored).toEqual(toGeoJson(message, { errors: "report", onReport: () => {} }));
+    expect(toGeoJson(message, { errors: "ignore", onReport })).toEqual(ignored);
+    expect(reports).toEqual([]);
+  });
+
+  it("takes the same values of errors as parseAixm", () => {
+    type ReadOptions = NonNullable<Parameters<typeof parseAixm>[2]>;
+    expectTypeOf<ToGeoJsonOptions["errors"]>().toEqualTypeOf<ReadOptions["errors"]>();
   });
 
   it("reports a member that is not in the message", () => {

@@ -50,7 +50,8 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * @param options - See {@link ToGeoJsonOptions}.
  * @returns The features, in the order of the message.
  * @throws {@link CoordinatesError} when a geometry cannot be converted, unless
- * `errors` is `"report"`, and a `TypeError` when that is without `onReport`.
+ * `errors` is `"report"` or `"ignore"`, and a `TypeError` when it is `"report"`
+ * without `onReport`.
  *
  * @example
  * ```ts
@@ -67,7 +68,8 @@ export function toGeoJson(
   message: AixmMessage,
   options: ToGeoJsonOptions = {},
 ): FeatureCollection<Geometry | null, AixmProperties> {
-  const { axisOrder = "auto", arcSegments = 64, errors = "throw", onReport, reproject } = options;
+  const { axisOrder = "auto", arcSegments = 64, errors = "throw", reproject } = options;
+  const onReport = errors === "ignore" ? undefined : options.onReport;
   if (errors === "report" && onReport === undefined) {
     throw new TypeError('errors: "report" needs the option onReport');
   }

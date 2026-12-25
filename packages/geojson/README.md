@@ -66,7 +66,8 @@ geojson.features[0].properties;
 ## What is not converted
 
 A geometry that cannot be converted throws a `CoordinatesError`. With `errors: "report"`
-it is reported and its feature has no geometry. In particular:
+it is reported and its feature has no geometry, and `errors: "ignore"` does the same without
+reports. In particular:
 
 - **Links to other features,** such as a `curveMember` with the `urn:uuid:` of a
   `GeoBorder`. AIXM means the part of the border between two points, which is not
