@@ -39,6 +39,7 @@ const { hasMember } = parser.parseAixm(old, adapter).message;
 const feature = hasMember.at(-1).AbstractAIXMFeature;
 assert.deepEqual(parser.indexFeatures({ hasMember }).find(feature.identifier.value), [feature]);
 assert.ok(parser.timeSlicesAt(feature, new Date()).baseline);
+assert.equal(parser.stateAt(feature, new Date()).state.interpretation, "SNAPSHOT");
 const rebuilt = parser.buildAixm(parser.parseAixm(old, adapter), adapter);
 assert.equal(parser.detectAixmVersion(rebuilt, adapter), "5.1.1");
 

@@ -8,7 +8,12 @@ export interface SliceXml {
   readonly correction?: number;
   /** The `validTime` element. */
   readonly time: string;
-  readonly name: string;
+  /** The name of the airport, and the `gml:id` of the slice. */
+  readonly name?: string;
+  /** The `featureLifetime` element. */
+  readonly lifetime?: string;
+  /** The elements after the name. */
+  readonly more?: string;
 }
 
 export const period = (begin: string, end: string): string =>
@@ -20,11 +25,14 @@ export const OPEN = '<gml:endPosition indeterminatePosition="unknown"/>';
 const numberXml = (name: string, value: number | undefined): string =>
   value === undefined ? "" : `<aixm:${name}>${value}</aixm:${name}>`;
 
-function sliceXml({ interpretation = "BASELINE", sequence, correction, time, name }: SliceXml) {
-  return `<aixm:timeSlice><aixm:AirportHeliportTimeSlice gml:id="${name}">${time}
+function sliceXml(slice: SliceXml) {
+  const { interpretation = "BASELINE", sequence, correction, time, name } = slice;
+  const { lifetime = "", more = "" } = slice;
+  const nameXml = name === undefined ? "" : `<aixm:name>${name}</aixm:name>`;
+  return `<aixm:timeSlice><aixm:AirportHeliportTimeSlice gml:id="${name ?? "unnamed"}">${time}
     <aixm:interpretation>${interpretation}</aixm:interpretation>
-    ${numberXml("sequenceNumber", sequence)}${numberXml("correctionNumber", correction)}
-    <aixm:name>${name}</aixm:name></aixm:AirportHeliportTimeSlice></aixm:timeSlice>`;
+    ${numberXml("sequenceNumber", sequence)}${numberXml("correctionNumber", correction)}${lifetime}
+    ${nameXml}${more}</aixm:AirportHeliportTimeSlice></aixm:timeSlice>`;
 }
 
 /** An airport whose `gml:id` is `uuid.` and its UUID, as is usual. */

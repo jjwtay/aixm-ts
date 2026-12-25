@@ -80,13 +80,54 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 - **`baseline`** is the one that began last of those that are valid. The end of a baseline
   is often left open, also when there is a next one. Corrections and cancellations count.
 - **`tempDeltas`** are the temporary changes, such as those of a digital NOTAM. Each has
-  only the properties that change, and they are not merged into the baseline.
+  only the properties that change, and they are not merged into the baseline:
+  [`stateAt`](#the-state-at-a-moment) does that.
 - **`find`** returns a list. It is empty when the feature is not in the message, and has
   several entries when several members have time slices of the feature. `timeSlicesAt`
   takes such a list too.
 
 Both work with the messages of every version, from `parseAixm` or an entry point for one
 version.
+
+## The state at a moment
+
+`stateAt` answers what a feature is like at a moment: its baseline, with the temporary
+changes in the place of what they change. A digital NOTAM often comes without the baseline,
+so give it the features of both messages:
+
+```ts
+import { indexFeatures, stateAt } from "@aixm-ts/parser";
+
+const permanent = indexFeatures(baselineDocument.message);
+for (const { AbstractAIXMFeature: feature } of notamDocument.message.hasMember) {
+  if (feature?.kind === "AirportHeliport") {
+    const same = permanent
+      .find(feature.identifier?.value ?? "")
+      .filter((other) => other.kind === "AirportHeliport");
+    const { state, changes, pendingChanges } = stateAt([...same, feature], new Date());
+    console.log(state?.name?.value, state?.availability?.length);
+    console.log(
+      changes.map(({ property }) => property),
+      pendingChanges.length,
+    );
+  }
+}
+```
+
+- **`state`** has the type of the time slices of the feature, and the interpretation
+  `SNAPSHOT`. It is `undefined` when no baseline is valid then.
+- **`changes`** is what is temporary: each property, and the time slice that changes it.
+- **`pendingChanges`** are the permanent deltas that the baseline does not have yet. They are
+  not in `state`: when there are any, get a newer baseline.
+
+It goes by the
+[Temporality Concept](https://aixm.aero/sites/default/files/imce/AIXM511/aixm_temporality_1.1.pdf)
+of AIXM. In particular:
+
+- **A change replaces the whole property,** also a list or an object. So a temporary note
+  takes the place of all notes of the baseline.
+- **What is taken away is `null`,** or `[null]` for a list.
+- **Schedules are not evaluated:** an `availability` with a `timeInterval` stays as it is.
 
 ## One version only
 

@@ -9,7 +9,8 @@ export interface ValidTimeSlices<S> {
   readonly tempDeltas: readonly S[];
 }
 
-interface Found<S> {
+/** A time slice, and when it is valid. */
+export interface Found<S> {
   readonly slice: S;
   readonly interval: Interval;
 }
@@ -55,6 +56,21 @@ const byBegin = (a: Found<AixmTimeSlice>, b: Found<AixmTimeSlice>): number =>
     ? (a.slice.sequenceNumber ?? 0) - (b.slice.sequenceNumber ?? 0)
     : a.interval.begin - b.interval.begin;
 
+/** Those of `features` with an interpretation that counts, without corrected and cancelled ones. */
+export function foundSlices<F extends AixmFeature>(
+  features: F | readonly F[],
+  interpretations: readonly AixmTimeSlice["interpretation"][],
+): Found<AixmTimeSlice<F>>[] {
+  const all: readonly F[] = "kind" in features ? [features] : features;
+  return withoutCorrected(all.flatMap((feature) => slicesOf(feature)))
+    .filter(({ interpretation }) => interpretations.includes(interpretation))
+    .flatMap((slice): Found<AixmTimeSlice<F>>[] => {
+      const interval = intervalIn(slice);
+      return interval === undefined ? [] : [{ slice, interval }];
+    })
+    .toSorted(byBegin);
+}
+
 /**
  * Finds the time slices of a feature that are valid at a moment: its baseline, and
  * the temporary changes to it, such as those of a digital NOTAM.
@@ -65,7 +81,7 @@ const byBegin = (a: Found<AixmTimeSlice>, b: Found<AixmTimeSlice>): number =>
  *   without a `validTime` cancels it.
  * - A time slice is valid from its begin up to its end, without the end itself. A
  *   date is its midnight, and a time without a zone is in UTC.
- * - The deltas are not merged into the baseline. Snapshots and permanent deltas are
+ * - The deltas are not merged into the baseline: {@link stateAt} does that. Snapshots and permanent deltas are
  *   left out: a permanent delta comes with a baseline that has the change.
  *
  * @param features - The feature. Give several when the time slices of one feature
@@ -91,14 +107,8 @@ export function timeSlicesAt<F extends AixmFeature>(
   if (Number.isNaN(time)) {
     throw new RangeError("the date is not valid");
   }
-  const all: readonly F[] = "kind" in features ? [features] : features;
-  const valid = withoutCorrected(all.flatMap((feature) => slicesOf(feature)))
-    .filter(({ interpretation }) => interpretation === "BASELINE" || interpretation === "TEMPDELTA")
-    .flatMap((slice): Found<AixmTimeSlice<F>>[] => {
-      const interval = intervalIn(slice);
-      return interval !== undefined && isWithin(time, interval) ? [{ slice, interval }] : [];
-    })
-    .toSorted(byBegin)
+  const valid = foundSlices(features, ["BASELINE", "TEMPDELTA"])
+    .filter(({ interval }) => isWithin(time, interval))
     .map(({ slice }) => slice);
   return {
     baseline: valid.findLast(({ interpretation }) => interpretation === "BASELINE"),

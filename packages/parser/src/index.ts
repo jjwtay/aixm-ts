@@ -5,6 +5,7 @@
 export { buildAixm } from "./internal/build.js";
 export { type FeatureIndex, type FeatureLink, indexFeatures } from "./internal/links.js";
 export { parseAixm } from "./internal/parse.js";
+export { type FeatureState, type StateChange, stateAt } from "./internal/state.js";
 export { timeSlicesAt, type ValidTimeSlices } from "./internal/time-slices.js";
 export { detectAixmVersion } from "./internal/version.js";
 export type {
