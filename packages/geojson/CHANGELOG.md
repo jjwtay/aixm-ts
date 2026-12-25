@@ -1,5 +1,16 @@
 # @aixm-ts/geojson
 
+## 0.4.0
+
+### Minor Changes
+
+- 9f8e68b: The option `errors` of `toGeoJson` takes `"ignore"`, as `parseAixm` does: a geometry that cannot be converted is left out without a report.
+
+### Patch Changes
+
+- Updated dependencies [9f8e68b]
+  - @aixm-ts/parser@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
