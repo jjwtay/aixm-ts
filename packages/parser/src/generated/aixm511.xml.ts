@@ -345,6 +345,7 @@ function nillable<T>(read: Read<T>): Read<T | null> {
     }
     if (options.onReport !== undefined) {
       reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+      reportXsiType(element, path, scope, options);
     }
     return null;
   };
@@ -702,6 +703,25 @@ function reportAttributes(
         message:
           "unknown attribute" +
           (prefix === undefined ? "" : ': the prefix "' + prefix + '" is not declared'),
+      });
+    }
+  }
+}
+
+function reportXsiType(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  options: XmlReadOptions,
+): void {
+  const name = "{http://www.w3.org/2001/XMLSchema-instance}type";
+  for (const raw of Object.keys(getAttributes(element))) {
+    if (attributeName(raw, scope, options) === name) {
+      options.onReport?.({
+        reason: "unknownAttribute",
+        path: path + "/@" + raw,
+        name,
+        message: "unknown attribute",
       });
     }
   }
@@ -26676,6 +26696,7 @@ function readBooleanElementNil(
 ): $aixm511.BooleanElementNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+    reportXsiType(element, path, scope, options);
   }
   return {
     kind: "Boolean",
@@ -27549,6 +27570,7 @@ function readCategoryNil(
 ): $aixm511.CategoryNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+    reportXsiType(element, path, scope, options);
   }
   return {
     kind: "Category",
@@ -42394,6 +42416,7 @@ function readCountNil(
 ): $aixm511.CountNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+    reportXsiType(element, path, scope, options);
   }
   return {
     kind: "Count",
@@ -115621,6 +115644,7 @@ function readQuantityNil(
 ): $aixm511.QuantityNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+    reportXsiType(element, path, scope, options);
   }
   return {
     kind: "Quantity",
