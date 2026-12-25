@@ -32,6 +32,22 @@ else. `document.version` is the version of the types: `"5.2"`, or `"5.1.1"` for 
 others. Compare it to get the types of one version. What the versions have in common needs
 no comparison, as above. `detectAixmVersion(xml, adapter)` tells what the document itself is.
 
+## A faster adapter
+
+`@xmlez/adapter-sax` reads the same documents in about half of the time. It needs Node.js 22
+or later, and is stricter about XML that is not well-formed. Pass its `saxAdapter` in place
+of `fastXmlParserAdapter`:
+
+```ts
+import { parseAixm } from "@aixm-ts/parser";
+import { saxAdapter } from "@xmlez/adapter-sax";
+
+const document = parseAixm(xml, saxAdapter);
+```
+
+[Its README](https://github.com/jjwtay/xmlez/tree/main/packages/adapter-sax#readme) lists
+where the two differ.
+
 ## Time slices and links
 
 A feature has its properties in time slices, and links to other features by UUID.

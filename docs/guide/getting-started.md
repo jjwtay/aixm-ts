@@ -24,6 +24,8 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
+In Node.js 22 and later there is [a faster adapter](/packages/parser#a-faster-adapter).
+
 To GeoJSON, with a feature for each geometry:
 
 ```ts
