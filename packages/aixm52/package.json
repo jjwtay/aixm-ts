@@ -1,6 +1,6 @@
 {
   "name": "@aixm-ts/aixm52",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "TypeScript types for AIXM 5.2, generated from the schemas.",
   "keywords": [
     "aixm",

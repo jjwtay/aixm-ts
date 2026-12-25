@@ -1,5 +1,13 @@
 # @aixm-ts/geojson
 
+## 0.4.1
+
+### Patch Changes
+
+- 26aec2c: Update `@gml-ts/*` to 0.9. An install no longer gets further copies of `@xmlez/adapter` in version 0.13. The GeoJSON stays the same.
+- Updated dependencies [b0a8d2f]
+  - @aixm-ts/parser@0.4.1
+
 ## 0.4.0
 
 ### Minor Changes
