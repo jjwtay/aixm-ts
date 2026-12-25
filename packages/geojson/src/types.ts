@@ -78,14 +78,15 @@ export interface ToGeoJsonOptions {
   /**
    * What happens with a geometry that cannot be converted. `"throw"` throws a
    * {@link CoordinatesError}. `"report"` calls `onReport`, gives the feature
-   * without a geometry, and goes on.
+   * without a geometry, and goes on. `"ignore"` does the same without reports: it
+   * never calls `onReport`.
    *
    * @defaultValue `"throw"`
    */
-  readonly errors?: "throw" | "report";
+  readonly errors?: "throw" | "report" | "ignore";
   /**
    * Is called for all that the message has and the result does not.
-   * `errors: "report"` needs it.
+   * `errors: "report"` needs it, and `errors: "ignore"` never calls it.
    */
   readonly onReport?: (report: ToGeoJsonReport) => void;
 }

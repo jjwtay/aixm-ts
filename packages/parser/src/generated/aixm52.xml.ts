@@ -2,7 +2,42 @@
 import { XmlDataError, createElement, createText, getAttributes, getChildren, getTagName, isXmlText, type XmlAdapter, type XmlElement, type XmlNode, type XmlReadOptions, type XmlReadReport, type XmlReadReportReason, type XmlWriteOptions } from "@xmlez/adapter";
 import type * as $aixm52 from "@aixm-ts/aixm52";
 
-type Scalar<T> = (text: string, path: string, options: XmlReadOptions) => T;
+type Scalar<T> = (text: string, path: string, options: Reading) => T;
+
+interface Reading {
+  readonly given: XmlReadOptions;
+  readonly recovers: boolean;
+  readonly onReport: ((report: XmlReadReport) => void) | undefined;
+  readonly reports: XmlReadReport[];
+  depth: number;
+  readonly names: Map<string, Map<string, string>>;
+  readonly root: Scope;
+  readonly rootNames: Map<string, string>;
+}
+
+function readingOf(given: XmlReadOptions, root: Scope): Reading {
+  const reports: XmlReadReport[] = [];
+  const reading: Reading = {
+    given,
+    recovers: given.errors === "report" || given.errors === "ignore",
+    onReport:
+      given.onReport === undefined || given.errors === "ignore"
+        ? undefined
+        : (report) => {
+            if (reading.depth === 0) {
+              given.onReport?.(report);
+            } else {
+              reports.push(report);
+            }
+          },
+    reports,
+    depth: 0,
+    names: new Map(),
+    root,
+    rootNames: new Map(),
+  };
+  return reading;
+}
 
 type Scope = Readonly<Record<string, string>>;
 
@@ -10,7 +45,7 @@ type Read<T> = (
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ) => T;
 
 interface Child {
@@ -80,7 +115,7 @@ function exactly<T>(read: Scalar<T>): Scalar<T> {
       return fail(path, 'expected a finite number, got "' + text + '"');
     }
     return !Number.isFinite(value) ||
-      (options.inexactIntegers !== "round" &&
+      (options.given.inexactIntegers !== "round" &&
         /^[+-]?[0-9]+$/.test(text.trim()) &&
         BigInt(text) !== BigInt(value))
       ? fail(path, text.trim() + " cannot be read exactly as a number")
@@ -95,7 +130,7 @@ const integerText = (value: number | string): string =>
 
 const scalarBoolean: Scalar<boolean> = (text, path, options) => {
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
-  const value = options.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
+  const value = options.given.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
   if (value === "true" || value === "1") {
     return true;
   }
@@ -117,7 +152,7 @@ function scalarEnum<const T extends string>(values: readonly T[]): Scalar<T> {
 
 function orAbsent<T>(read: Scalar<T>): Scalar<T | undefined> {
   return (text, path, options) =>
-    options.emptyScalars === "absent" && /^[ \t\r\n]*$/.test(text)
+    options.given.emptyScalars === "absent" && /^[ \t\r\n]*$/.test(text)
       ? undefined
       : read(text, path, options);
 }
@@ -147,24 +182,28 @@ function present<T>(values: readonly (T | undefined)[]): T[] {
 }
 
 function scopeOf(element: XmlElement, parent: Scope): Scope {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return parent;
+  }
   let scope = parent;
-  for (const [name, value] of Object.entries(getAttributes(element))) {
-    if (name === "xmlns") {
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === "@_xmlns") {
       scope = { ...scope, "": value };
-    } else if (name.startsWith("xmlns:")) {
-      scope = { ...scope, [name.slice(6)]: value };
+    } else if (key.startsWith("@_xmlns:")) {
+      scope = { ...scope, [key.slice(8)]: value };
     }
   }
   return scope;
 }
 
-function namespaceOf(scope: Scope, prefix: string, options: XmlReadOptions): string {
+function namespaceOf(scope: Scope, prefix: string, options: Reading): string {
   const uri = ownValue(scope, prefix) ?? "";
-  const alias = uri === "" && prefix !== "" ? undefined : options.namespaceAliases?.[uri];
+  const alias = uri === "" && prefix !== "" ? undefined : options.given.namespaceAliases?.[uri];
   return typeof alias === "string" ? alias : uri;
 }
 
-function clarkName(tag: string, scope: Scope, options: XmlReadOptions): string {
+function clarkName(tag: string, scope: Scope, options: Reading): string {
   const colon = tag.indexOf(":");
   const prefix = colon === -1 ? "" : tag.slice(0, colon);
   return "{" + namespaceOf(scope, prefix, options) + "}" + tag.slice(colon + 1);
@@ -186,17 +225,21 @@ function named(
   children: readonly Child[],
   readers: Readonly<Record<string, unknown>>,
 ): Child[] {
-  return children.flatMap((child) => {
+  const found: Child[] = [];
+  for (const child of children) {
     const name = nameIn(child, readers);
-    return name === undefined ? [] : [name === child.name ? child : { ...child, name }];
-  });
+    if (name !== undefined) {
+      found.push(name === child.name ? child : { ...child, name });
+    }
+  }
+  return found;
 }
 
 function matches(
   element: XmlElement,
   scope: Scope,
   name: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): boolean {
   const tag = getTagName(element);
   return tag === name || clarkName(tag, scope, options) === name;
@@ -207,12 +250,34 @@ function localName(name: string): string {
 }
 
 function textOf(element: XmlElement): string {
-  return getChildren(element)
-    .map((node) => (isXmlText(node) ? node["#text"] : ""))
-    .join("");
+  let text = "";
+  for (const node of getChildren(element)) {
+    if (isXmlText(node)) {
+      text += node["#text"];
+    }
+  }
+  return text;
 }
 
-function childElements(element: XmlElement, scope: Scope, options: XmlReadOptions): Child[] {
+function fullName(key: string, scope: Scope, options: Reading): string {
+  const inRoot = scope === options.root ? options.rootNames.get(key) : undefined;
+  if (inRoot !== undefined) {
+    return inRoot;
+  }
+  const start = key.startsWith("@_") ? 2 : 0;
+  const colon = key.indexOf(":");
+  const uri = namespaceOf(scope, colon === -1 ? "" : key.slice(start, colon), options);
+  const names = options.names.get(uri) ?? new Map<string, string>();
+  options.names.set(uri, names);
+  const name = names.get(key) ?? "{" + uri + "}" + key.slice(colon === -1 ? start : colon + 1);
+  names.set(key, name);
+  if (scope === options.root) {
+    options.rootNames.set(key, name);
+  }
+  return name;
+}
+
+function childElements(element: XmlElement, scope: Scope, options: Reading): Child[] {
   const children: Child[] = [];
   for (const node of getChildren(element)) {
     if (!isXmlText(node)) {
@@ -222,7 +287,7 @@ function childElements(element: XmlElement, scope: Scope, options: XmlReadOption
         element: node,
         scope: childScope,
         tag,
-        name: clarkName(tag, childScope, options),
+        name: fullName(tag, childScope, options),
       });
     }
   }
@@ -242,10 +307,10 @@ function attributeValue<T>(
   path: string,
   name: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed: boolean,
 ): T | undefined {
-  const readRaw = (inner: XmlReadOptions): T => {
+  const readRaw = (inner: Reading): T => {
     const value = read(raw, path, inner);
     if (value === undefined) {
       reportEmpty(path, name, inner);
@@ -260,10 +325,11 @@ function attribute<T>(
   name: string,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const raw = ownValue(getAttributes(element), name);
+  const attributes = element[":@"];
+  const raw = attributes === undefined ? undefined : ownValue(attributes, "@_" + name);
   return raw === undefined
     ? undefined
     : attributeValue(raw, path + "/@" + name, name, read, options, needed);
@@ -282,11 +348,33 @@ function otherAttributes(
   );
 }
 
-function attributeName(name: string, scope: Scope, options: XmlReadOptions): string {
+function attributeName(name: string, scope: Scope, options: Reading): string {
   const colon = name.indexOf(":");
   return colon === -1
     ? name
     : "{" + namespaceOf(scope, name.slice(0, colon), options) + "}" + name.slice(colon + 1);
+}
+
+function prefixedAttribute(
+  element: XmlElement,
+  scope: Scope,
+  name: string,
+  options: Reading,
+): string | undefined {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return undefined;
+  }
+  for (const [key, value] of Object.entries(attributes)) {
+    if (
+      key.startsWith("@_") &&
+      key.includes(":") &&
+      fullName(key, scope, options) === name
+    ) {
+      return value;
+    }
+  }
+  return undefined;
 }
 
 function qualifiedAttribute<T>(
@@ -295,30 +383,30 @@ function qualifiedAttribute<T>(
   name: string,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) => raw.includes(":") && attributeName(raw, scope, options) === name,
-  );
-  return found === undefined
+  const raw = prefixedAttribute(element, scope, name, options);
+  return raw === undefined
     ? undefined
-    : attributeValue(found[1], path, name, read, options, needed);
+    : attributeValue(raw, path, name, read, options, needed);
 }
 
 function xsiTypeOf(
   element: XmlElement,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): string | undefined {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) =>
-      attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}type",
+  const raw = prefixedAttribute(
+    element,
+    scope,
+    "{http://www.w3.org/2001/XMLSchema-instance}type",
+    options,
   );
-  if (found === undefined) {
+  if (raw === undefined) {
     return undefined;
   }
-  const value = found[1].trim();
+  const value = raw.trim();
   const colon = value.indexOf(":");
   const uri = namespaceOf(scope, colon === -1 ? "" : value.slice(0, colon), options);
   return uri === "" ? value.slice(colon + 1) : "{" + uri + "}" + value.slice(colon + 1);
@@ -351,12 +439,13 @@ function nillable<T>(read: Read<T>): Read<T | null> {
   };
 }
 
-function isNil(element: XmlElement, scope: Scope, options: XmlReadOptions): boolean {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) =>
-      attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
-  );
-  const nil = found?.[1].trim();
+function isNil(element: XmlElement, scope: Scope, options: Reading): boolean {
+  const nil = prefixedAttribute(
+    element,
+    scope,
+    "{http://www.w3.org/2001/XMLSchema-instance}nil",
+    options,
+  )?.trim();
   return nil === "true" || nil === "1";
 }
 
@@ -371,7 +460,7 @@ function unlessEmpty<T>(
 ): Read<T | undefined> {
   return (element, path, scope, options) => {
     const empty =
-      options.emptyScalars === "absent" &&
+      options.given.emptyScalars === "absent" &&
       getChildren(element).every(isXmlText) &&
       /^[ \t\r\n]*$/.test(textOf(element)) &&
       !Object.keys(getAttributes(element)).some((raw) => {
@@ -412,7 +501,7 @@ function one<T>(
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
   let first: Child | undefined;
@@ -428,7 +517,7 @@ function one<T>(
   }
   const tooMany = (): XmlDataError =>
     new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + count);
-  if (options.errors === "report") {
+  if (options.recovers && count > 1) {
     return firstReadable(
       children.filter((child) => is(child, name)).map((child) => ({ ...child, name })),
       path,
@@ -441,7 +530,14 @@ function one<T>(
   if (count > 1) {
     throw tooMany();
   }
-  return read(first.element, path + "/" + localName(name), first.scope, options);
+  const { element, scope } = first;
+  const at = path + "/" + localName(name);
+  if (needed) {
+    return neededOne((inner) => read(element, at, scope, inner), at, name, options);
+  }
+  return options.recovers
+    ? kept((inner) => read(element, at, scope, inner), at, name, options)[0]
+    : read(element, at, scope, options);
 }
 
 function many<T>(
@@ -449,16 +545,20 @@ function many<T>(
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
   const values: T[] = [];
   let index = 0;
   for (const child of children) {
     if (is(child, name)) {
       const at = path + "/" + localName(name) + "[" + index++ + "]";
-      values.push(
-        ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
-      );
+      if (options.recovers) {
+        values.push(
+          ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
+        );
+      } else {
+        values.push(read(child.element, at, child.scope, options));
+      }
     }
   }
   return values;
@@ -468,13 +568,22 @@ function choice<T>(
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
-  return named(children, readers).flatMap((child, index) => {
+  const values: T[] = [];
+  let index = 0;
+  for (const child of named(children, readers)) {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    const at = path + "/" + localName(child.name) + "[" + index + "]";
-    return kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options);
-  });
+    const at = path + "/" + localName(child.name) + "[" + index++ + "]";
+    if (options.recovers) {
+      values.push(
+        ...kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options),
+      );
+    } else {
+      values.push(read(child.element, at, child.scope, options));
+    }
+  }
+  return values;
 }
 
 function distinctName(name: string, names: readonly string[]): string {
@@ -486,14 +595,24 @@ function oneOf<T>(
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const names = Object.keys(readers);
   const found = named(children, readers);
+  const [only] = found;
+  if (only !== undefined && found.length === 1 && options.recovers) {
+    const { element, scope, name } = only;
+    const at = path + "/" + localName(name);
+    const readOnly = (inner: Reading): T =>
+      (readers[name] ?? fail(at, "no reader for " + name))(element, at, scope, inner);
+    return needed
+      ? neededOne(readOnly, at, name, options)
+      : kept(readOnly, at, name, options)[0];
+  }
+  const names = Object.keys(readers);
   const preferred =
     found.length > 1
-      ? found.filter((child) => options.preferElements?.includes(child.name) === true)
+      ? found.filter((child) => options.given.preferElements?.includes(child.name) === true)
       : found;
   const tooMany = (): XmlDataError =>
     new XmlDataError(
@@ -503,7 +622,7 @@ function oneOf<T>(
         ", found " +
         found.length,
     );
-  if (options.errors === "report") {
+  if (options.recovers) {
     return firstReadable(
       [...preferred, ...found.filter((child) => !preferred.includes(child))],
       path,
@@ -621,8 +740,9 @@ function rootOf<T>(
   checkOptions(options);
   const [root] = adapter.parse(xml);
   const scope = scopeOf(root, XML_SCOPE);
-  return matches(root, scope, name, options)
-    ? read(root, "/" + localName(name), scope, options)
+  const reading = readingOf(options, scope);
+  return matches(root, scope, name, reading)
+    ? read(root, "/" + localName(name), scope, reading)
     : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
 }
 
@@ -640,14 +760,14 @@ function undeclaredPrefix(name: string, scope: Scope): string | undefined {
   return prefix === "" || (ownValue(scope, prefix) ?? "") !== "" ? undefined : prefix;
 }
 
-function elementName(element: XmlElement, scope: Scope, options: XmlReadOptions): string {
+function elementName(element: XmlElement, scope: Scope, options: Reading): string {
   const tag = getTagName(element);
   const colon = tag.indexOf(":");
   const uri = namespaceOf(scope, tag.slice(0, Math.max(colon, 0)), options);
   return uri === "" ? tag : "{" + uri + "}" + tag.slice(colon + 1);
 }
 
-function reportEmpty(path: string, name: string, options: XmlReadOptions): void {
+function reportEmpty(path: string, name: string, options: Reading): void {
   options.onReport?.({ reason: "emptyValue", path, name, message: "no value" });
 }
 
@@ -656,7 +776,7 @@ function reportElements(
   found: readonly Pick<Child, "name" | "scope">[],
   path: string,
   message: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
@@ -683,9 +803,17 @@ function reportAttributes(
   path: string,
   scope: Scope,
   declared: readonly string[],
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
-  for (const raw of Object.keys(getAttributes(element))) {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return;
+  }
+  for (const key of Object.keys(attributes)) {
+    if (!key.startsWith("@_")) {
+      continue;
+    }
+    const raw = key.slice(2);
     const prefix = undeclaredPrefix(raw, scope);
     const name = prefix === undefined ? attributeName(raw, scope, options) : raw;
     if (
@@ -712,7 +840,7 @@ function reportXsiType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   const name = "{http://www.w3.org/2001/XMLSchema-instance}type";
   for (const raw of Object.keys(getAttributes(element))) {
@@ -735,7 +863,7 @@ function reportUnread(
   elements: readonly string[] | "any",
   attributes: readonly string[] | "any",
   text: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   if (attributes !== "any") {
     reportAttributes(element, path, scope, attributes, options);
@@ -746,31 +874,43 @@ function reportUnread(
   if (elements === "any") {
     return;
   }
-  const unknown = children
-    .filter((child) => !elements.some((name) => is(child, name)))
-    .map((child) => ({
-      name: elementName(child.element, child.scope, options),
-      scope: child.scope,
-    }));
-  reportElements("unknownElement", unknown, path, "unknown element", options);
+  const unknown: Pick<Child, "name" | "scope">[] = [];
+  for (const child of children) {
+    if (!elements.some((name) => is(child, name))) {
+      unknown.push({
+        name: elementName(child.element, child.scope, options),
+        scope: child.scope,
+      });
+    }
+  }
+  if (unknown.length > 0) {
+    reportElements("unknownElement", unknown, path, "unknown element", options);
+  }
 }
 
 function attempt<T>(
-  read: (options: XmlReadOptions) => T,
-  options: XmlReadOptions,
+  read: (options: Reading) => T,
+  options: Reading,
 ): { readonly value: T } | { readonly error: XmlDataError } {
-  const reports: XmlReadReport[] = [];
+  const { reports } = options;
+  const start = reports.length;
   let value: T;
+  options.depth++;
   try {
-    value = read({ ...options, onReport: (report) => reports.push(report) });
+    value = read(options);
   } catch (error) {
+    reports.length = start;
     if (error instanceof XmlDataError) {
       return { error };
     }
     throw error;
+  } finally {
+    options.depth--;
   }
-  for (const report of reports) {
-    options.onReport?.(report);
+  if (options.depth === 0 && reports.length > 0) {
+    for (const report of reports.splice(0)) {
+      options.given.onReport?.(report);
+    }
   }
   return { value };
 }
@@ -780,7 +920,7 @@ function reportError(
   error: XmlDataError,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   options.onReport?.({
     reason,
@@ -792,12 +932,12 @@ function reportError(
 }
 
 function kept<T>(
-  read: (options: XmlReadOptions) => T,
+  read: (options: Reading) => T,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): readonly T[] {
-  if (options.errors !== "report") {
+  if (!options.recovers) {
     return [read(options)];
   }
   const result = attempt(read, options);
@@ -808,13 +948,30 @@ function kept<T>(
   return [];
 }
 
+function neededOne<T>(
+  read: (options: Reading) => T,
+  path: string,
+  name: string,
+  options: Reading,
+): T {
+  if (!options.recovers) {
+    return read(options);
+  }
+  const result = attempt(read, options);
+  if ("value" in result) {
+    return result.value;
+  }
+  reportError("invalid", result.error, path, name, options);
+  throw result.error;
+}
+
 function firstReadable<T>(
   found: readonly Child[],
   path: string,
-  read: (child: Child, path: string, options: XmlReadOptions) => T,
+  read: (child: Child, path: string, options: Reading) => T,
   tooMany: (() => XmlDataError) | undefined,
   needed: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): T | undefined {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
@@ -3584,7 +3741,7 @@ function readAbstractGeneralOperationParameterRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AbstractGeneralOperationParameterRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3665,7 +3822,7 @@ function readAbstractGriddedSurfaceTypeRows(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AbstractGriddedSurfaceTypeRows {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3690,7 +3847,7 @@ function readAbstractGriddedSurfaceTypeRowsRow(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AbstractGriddedSurfaceTypeRowsRow {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3729,7 +3886,7 @@ function readAbstractRingPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AbstractRingPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3762,7 +3919,7 @@ function readAerialRefuelling(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuelling {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3818,7 +3975,7 @@ function readAerialRefuellingAnchor(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingAnchor {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3924,7 +4081,7 @@ function readAerialRefuellingAnchorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingAnchorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -3952,7 +4109,7 @@ function readAerialRefuellingAnchorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingAnchorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4057,7 +4214,7 @@ function readAerialRefuellingAnchorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingAnchorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -4081,7 +4238,7 @@ function readAerialRefuellingPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4196,7 +4353,7 @@ function readAerialRefuellingPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4224,7 +4381,7 @@ function readAerialRefuellingPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4338,7 +4495,7 @@ function readAerialRefuellingPointTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingPointTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -4362,7 +4519,7 @@ function readAerialRefuellingPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -4431,7 +4588,7 @@ function readAerialRefuellingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4605,7 +4762,7 @@ function readAerialRefuellingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4633,7 +4790,7 @@ function readAerialRefuellingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4806,7 +4963,7 @@ function readAerialRefuellingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -4830,7 +4987,7 @@ function readAerialRefuellingTrack(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTrack {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4892,7 +5049,7 @@ function readAerialRefuellingTrackPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTrackPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4920,7 +5077,7 @@ function readAerialRefuellingTrackType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTrackType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -4981,7 +5138,7 @@ function readAerialRefuellingTrackTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AerialRefuellingTrackTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -5005,7 +5162,7 @@ function readAeronauticalGroundLight(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AeronauticalGroundLight {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5061,7 +5218,7 @@ function readAeronauticalGroundLightTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AeronauticalGroundLightTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5170,7 +5327,7 @@ function readAeronauticalGroundLightTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AeronauticalGroundLightTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5198,7 +5355,7 @@ function readAeronauticalGroundLightTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AeronauticalGroundLightTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5306,7 +5463,7 @@ function readAeronauticalGroundLightTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AeronauticalGroundLightTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -5330,7 +5487,7 @@ function readAffineCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AffineCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5403,7 +5560,7 @@ function readAffineCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AffineCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5474,7 +5631,7 @@ function readAffineCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AffineCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5546,7 +5703,7 @@ function readAffinePlacement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AffinePlacement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5592,7 +5749,7 @@ function readAffinePlacementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AffinePlacementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5637,7 +5794,7 @@ function readAircraftCharacteristic(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftCharacteristic {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5807,7 +5964,7 @@ function readAircraftCharacteristicPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftCharacteristicPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -5835,7 +5992,7 @@ function readAircraftCharacteristicType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftCharacteristicType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6004,7 +6161,7 @@ function readAircraftCharacteristicTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftCharacteristicTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -6028,7 +6185,7 @@ function readAircraftGroundService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftGroundService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6084,7 +6241,7 @@ function readAircraftGroundServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftGroundServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6218,7 +6375,7 @@ function readAircraftGroundServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftGroundServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6246,7 +6403,7 @@ function readAircraftGroundServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftGroundServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6379,7 +6536,7 @@ function readAircraftGroundServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftGroundServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -6403,7 +6560,7 @@ function readAircraftNavigationEquipment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftNavigationEquipment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6451,7 +6608,7 @@ function readAircraftNavigationEquipmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftNavigationEquipmentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6479,7 +6636,7 @@ function readAircraftNavigationEquipmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftNavigationEquipmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6526,7 +6683,7 @@ function readAircraftNavigationEquipmentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftNavigationEquipmentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -6550,7 +6707,7 @@ function readAircraftStand(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStand {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6606,7 +6763,7 @@ function readAircraftStandContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6713,7 +6870,7 @@ function readAircraftStandContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6741,7 +6898,7 @@ function readAircraftStandContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -6847,7 +7004,7 @@ function readAircraftStandContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -6871,7 +7028,7 @@ function readAircraftStandPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -6940,7 +7097,7 @@ function readAircraftStandTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7053,7 +7210,7 @@ function readAircraftStandTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7081,7 +7238,7 @@ function readAircraftStandTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7193,7 +7350,7 @@ function readAircraftStandTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AircraftStandTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -7217,7 +7374,7 @@ function readAirportClearanceService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportClearanceService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7273,7 +7430,7 @@ function readAirportClearanceServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportClearanceServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7412,7 +7569,7 @@ function readAirportClearanceServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportClearanceServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7440,7 +7597,7 @@ function readAirportClearanceServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportClearanceServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7578,7 +7735,7 @@ function readAirportClearanceServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportClearanceServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -7602,7 +7759,7 @@ function readAirportHeliport(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliport {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7658,7 +7815,7 @@ function readAirportHeliportAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7732,7 +7889,7 @@ function readAirportHeliportAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7760,7 +7917,7 @@ function readAirportHeliportAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7833,7 +7990,7 @@ function readAirportHeliportAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -7857,7 +8014,7 @@ function readAirportHeliportCollocation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportCollocation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7913,7 +8070,7 @@ function readAirportHeliportCollocationTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportCollocationTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -7992,7 +8149,7 @@ function readAirportHeliportCollocationTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportCollocationTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8020,7 +8177,7 @@ function readAirportHeliportCollocationTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportCollocationTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8098,7 +8255,7 @@ function readAirportHeliportCollocationTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportCollocationTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -8122,7 +8279,7 @@ function readAirportHeliportContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8229,7 +8386,7 @@ function readAirportHeliportContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8257,7 +8414,7 @@ function readAirportHeliportContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8363,7 +8520,7 @@ function readAirportHeliportContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -8387,7 +8544,7 @@ function readAirportHeliportPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -8456,7 +8613,7 @@ function readAirportHeliportProtectionAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportProtectionAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -8525,7 +8682,7 @@ function readAirportHeliportResponsibilityOrganisation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportResponsibilityOrganisation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8592,7 +8749,7 @@ function readAirportHeliportResponsibilityOrganisationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportResponsibilityOrganisationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8620,7 +8777,7 @@ function readAirportHeliportResponsibilityOrganisationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportResponsibilityOrganisationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8686,7 +8843,7 @@ function readAirportHeliportResponsibilityOrganisationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportResponsibilityOrganisationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -8710,7 +8867,7 @@ function readAirportHeliportTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8956,7 +9113,7 @@ function readAirportHeliportTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -8984,7 +9141,7 @@ function readAirportHeliportTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9229,7 +9386,7 @@ function readAirportHeliportTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -9253,7 +9410,7 @@ function readAirportHeliportUsage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportUsage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9323,7 +9480,7 @@ function readAirportHeliportUsagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportUsagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9351,7 +9508,7 @@ function readAirportHeliportUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportUsageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9420,7 +9577,7 @@ function readAirportHeliportUsageTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHeliportUsageTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -9444,7 +9601,7 @@ function readAirportHotSpot(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHotSpot {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9500,7 +9657,7 @@ function readAirportHotSpotTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHotSpotTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9584,7 +9741,7 @@ function readAirportHotSpotTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHotSpotTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9612,7 +9769,7 @@ function readAirportHotSpotTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHotSpotTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9695,7 +9852,7 @@ function readAirportHotSpotTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportHotSpotTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -9719,7 +9876,7 @@ function readAirportProtectionAreaMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportProtectionAreaMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9775,7 +9932,7 @@ function readAirportProtectionAreaMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportProtectionAreaMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9866,7 +10023,7 @@ function readAirportProtectionAreaMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportProtectionAreaMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9894,7 +10051,7 @@ function readAirportProtectionAreaMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportProtectionAreaMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -9984,7 +10141,7 @@ function readAirportProtectionAreaMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportProtectionAreaMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -10008,7 +10165,7 @@ function readAirportSign(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSign {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10064,7 +10221,7 @@ function readAirportSignStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10126,7 +10283,7 @@ function readAirportSignStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10154,7 +10311,7 @@ function readAirportSignStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10215,7 +10372,7 @@ function readAirportSignStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -10239,7 +10396,7 @@ function readAirportSignTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10360,7 +10517,7 @@ function readAirportSignTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10388,7 +10545,7 @@ function readAirportSignTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10508,7 +10665,7 @@ function readAirportSignTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSignTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -10532,7 +10689,7 @@ function readAirportSuppliesService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10588,7 +10745,7 @@ function readAirportSuppliesServicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesServicePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -10657,7 +10814,7 @@ function readAirportSuppliesServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10814,7 +10971,7 @@ function readAirportSuppliesServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10842,7 +10999,7 @@ function readAirportSuppliesServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -10998,7 +11155,7 @@ function readAirportSuppliesServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirportSuppliesServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -11022,7 +11179,7 @@ function readAirspace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Airspace {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11078,7 +11235,7 @@ function readAirspaceActivation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceActivation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11166,7 +11323,7 @@ function readAirspaceActivationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceActivationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11194,7 +11351,7 @@ function readAirspaceActivationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceActivationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11281,7 +11438,7 @@ function readAirspaceActivationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceActivationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -11305,7 +11462,7 @@ function readAirspaceBorderCrossing(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceBorderCrossing {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11358,7 +11515,7 @@ function readAirspaceBorderCrossingPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceBorderCrossingPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11386,7 +11543,7 @@ function readAirspaceBorderCrossingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceBorderCrossingType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11438,7 +11595,7 @@ function readAirspaceBorderCrossingTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceBorderCrossingTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -11462,7 +11619,7 @@ function readAirspaceGeometryComponent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceGeometryComponent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11520,7 +11677,7 @@ function readAirspaceGeometryComponentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceGeometryComponentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11548,7 +11705,7 @@ function readAirspaceGeometryComponentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceGeometryComponentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11605,7 +11762,7 @@ function readAirspaceGeometryComponentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceGeometryComponentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -11629,7 +11786,7 @@ function readAirspaceLayer(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayer {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11702,7 +11859,7 @@ function readAirspaceLayerClass(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerClass {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11771,7 +11928,7 @@ function readAirspaceLayerClassPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerClassPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11799,7 +11956,7 @@ function readAirspaceLayerClassType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerClassType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11867,7 +12024,7 @@ function readAirspaceLayerClassTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerClassTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -11891,7 +12048,7 @@ function readAirspaceLayerPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11919,7 +12076,7 @@ function readAirspaceLayerType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -11991,7 +12148,7 @@ function readAirspaceLayerTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceLayerTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -12015,7 +12172,7 @@ function readAirspacePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspacePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -12084,7 +12241,7 @@ function readAirspaceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12209,7 +12366,7 @@ function readAirspaceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12237,7 +12394,7 @@ function readAirspaceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12361,7 +12518,7 @@ function readAirspaceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -12385,7 +12542,7 @@ function readAirspaceVolume(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolume {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12498,7 +12655,7 @@ function readAirspaceVolumeDependency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeDependency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12551,7 +12708,7 @@ function readAirspaceVolumeDependencyPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeDependencyPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12579,7 +12736,7 @@ function readAirspaceVolumeDependencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeDependencyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12631,7 +12788,7 @@ function readAirspaceVolumeDependencyTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeDependencyTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -12655,7 +12812,7 @@ function readAirspaceVolumePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12683,7 +12840,7 @@ function readAirspaceVolumeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12795,7 +12952,7 @@ function readAirspaceVolumeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirspaceVolumeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -12819,7 +12976,7 @@ function readAirTrafficControlService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficControlService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -12875,7 +13032,7 @@ function readAirTrafficControlServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficControlServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13076,7 +13233,7 @@ function readAirTrafficControlServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficControlServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13104,7 +13261,7 @@ function readAirTrafficControlServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficControlServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13304,7 +13461,7 @@ function readAirTrafficControlServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficControlServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -13328,7 +13485,7 @@ function readAirTrafficFlowManagementService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficFlowManagementService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13384,7 +13541,7 @@ function readAirTrafficFlowManagementServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficFlowManagementServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13546,7 +13703,7 @@ function readAirTrafficFlowManagementServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficFlowManagementServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13574,7 +13731,7 @@ function readAirTrafficFlowManagementServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficFlowManagementServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13735,7 +13892,7 @@ function readAirTrafficFlowManagementServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AirTrafficFlowManagementServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -13759,7 +13916,7 @@ function readAIXMBasicMessage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AIXMBasicMessage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13825,7 +13982,7 @@ function readAltimeterCheckpoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterCheckpoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -13881,7 +14038,7 @@ function readAltimeterCheckpointTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterCheckpointTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14010,7 +14167,7 @@ function readAltimeterCheckpointTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterCheckpointTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14038,7 +14195,7 @@ function readAltimeterCheckpointTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterCheckpointTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14166,7 +14323,7 @@ function readAltimeterCheckpointTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterCheckpointTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -14190,7 +14347,7 @@ function readAltimeterSource(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterSource {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14253,7 +14410,7 @@ function readAltimeterSourcePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterSourcePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14281,7 +14438,7 @@ function readAltimeterSourceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterSourceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14343,7 +14500,7 @@ function readAltimeterSourceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltimeterSourceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -14367,7 +14524,7 @@ function readAltitudeAdjustment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeAdjustment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14430,7 +14587,7 @@ function readAltitudeAdjustmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeAdjustmentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14458,7 +14615,7 @@ function readAltitudeAdjustmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeAdjustmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14520,7 +14677,7 @@ function readAltitudeAdjustmentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeAdjustmentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -14544,7 +14701,7 @@ function readAltitudeIndication(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeIndication {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14607,7 +14764,7 @@ function readAltitudeIndicationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeIndicationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14635,7 +14792,7 @@ function readAltitudeIndicationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeIndicationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14697,7 +14854,7 @@ function readAltitudeIndicationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AltitudeIndicationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -14721,7 +14878,7 @@ function readAnchorDefinition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AnchorDefinition {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -14749,7 +14906,7 @@ function readAnchorPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AnchorPoint {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -14777,7 +14934,7 @@ function readAngle(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Angle {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -14803,7 +14960,7 @@ function readAngleElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleElement {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -14829,7 +14986,7 @@ function readAngleElement2(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleElement2 {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14932,7 +15089,7 @@ function readAnglePropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AnglePropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -14960,7 +15117,7 @@ function readAngleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -14985,7 +15142,7 @@ function readAngleTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15087,7 +15244,7 @@ function readAngleTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -15114,7 +15271,7 @@ function readAngleTypeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleTypeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -15138,7 +15295,7 @@ function readAngleUse(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleUse {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15191,7 +15348,7 @@ function readAngleUsePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleUsePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15219,7 +15376,7 @@ function readAngleUseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleUseType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15271,7 +15428,7 @@ function readAngleUseTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AngleUseTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -15295,7 +15452,7 @@ function readAnyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AnyType {
   const v1 = otherAttributes(element, scope, []);
   const children = childElements(element, scope, options);
@@ -15325,7 +15482,7 @@ function readApproachCondition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachCondition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15448,7 +15605,7 @@ function readApproachConditionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachConditionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15476,7 +15633,7 @@ function readApproachConditionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachConditionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15598,7 +15755,7 @@ function readApproachConditionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachConditionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -15622,7 +15779,7 @@ function readApproachLightingSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachLightingSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15678,7 +15835,7 @@ function readApproachLightingSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachLightingSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15801,7 +15958,7 @@ function readApproachLightingSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachLightingSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15829,7 +15986,7 @@ function readApproachLightingSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachLightingSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -15951,7 +16108,7 @@ function readApproachLightingSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApproachLightingSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -15975,7 +16132,7 @@ function readApron(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Apron {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16031,7 +16188,7 @@ function readApronAreaAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16105,7 +16262,7 @@ function readApronAreaAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16133,7 +16290,7 @@ function readApronAreaAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16206,7 +16363,7 @@ function readApronAreaAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -16230,7 +16387,7 @@ function readApronAreaUsage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaUsage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16295,7 +16452,7 @@ function readApronAreaUsagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaUsagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16323,7 +16480,7 @@ function readApronAreaUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaUsageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16387,7 +16544,7 @@ function readApronAreaUsageTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronAreaUsageTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -16411,7 +16568,7 @@ function readApronContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16518,7 +16675,7 @@ function readApronContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16546,7 +16703,7 @@ function readApronContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16652,7 +16809,7 @@ function readApronContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -16676,7 +16833,7 @@ function readApronElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16732,7 +16889,7 @@ function readApronElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElementPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -16801,7 +16958,7 @@ function readApronElementTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElementTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16929,7 +17086,7 @@ function readApronElementTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElementTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -16957,7 +17114,7 @@ function readApronElementTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElementTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17084,7 +17241,7 @@ function readApronElementTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronElementTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -17108,7 +17265,7 @@ function readApronLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17164,7 +17321,7 @@ function readApronLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17267,7 +17424,7 @@ function readApronLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17295,7 +17452,7 @@ function readApronLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17397,7 +17554,7 @@ function readApronLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -17421,7 +17578,7 @@ function readApronMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17477,7 +17634,7 @@ function readApronMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17568,7 +17725,7 @@ function readApronMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17596,7 +17753,7 @@ function readApronMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17686,7 +17843,7 @@ function readApronMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -17710,7 +17867,7 @@ function readApronPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -17779,7 +17936,7 @@ function readApronTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17877,7 +18034,7 @@ function readApronTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -17905,7 +18062,7 @@ function readApronTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18002,7 +18159,7 @@ function readApronTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ApronTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -18026,7 +18183,7 @@ function readArc(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Arc {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18099,7 +18256,7 @@ function readArcByBulge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArcByBulge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18178,7 +18335,7 @@ function readArcByCenterPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArcByCenterPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18260,7 +18417,7 @@ function readArcString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArcString {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18333,7 +18490,7 @@ function readArcStringByBulge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArcStringByBulge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -18416,7 +18573,7 @@ function readAreaTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AreaTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -18443,7 +18600,7 @@ function readArrayAssociationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrayAssociationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -19710,7 +19867,7 @@ function readArrayElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrayElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -19770,7 +19927,7 @@ function readArrestingGear(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGear {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -19826,7 +19983,7 @@ function readArrestingGearPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGearPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -19895,7 +20052,7 @@ function readArrestingGearTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGearTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20021,7 +20178,7 @@ function readArrestingGearTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGearTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20049,7 +20206,7 @@ function readArrestingGearTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGearTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20174,7 +20331,7 @@ function readArrestingGearTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrestingGearTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -20198,7 +20355,7 @@ function readArrivalFeederLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalFeederLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20254,7 +20411,7 @@ function readArrivalFeederLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalFeederLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20501,7 +20658,7 @@ function readArrivalFeederLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalFeederLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20529,7 +20686,7 @@ function readArrivalFeederLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalFeederLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20775,7 +20932,7 @@ function readArrivalFeederLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalFeederLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -20799,7 +20956,7 @@ function readArrivalLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -20855,7 +21012,7 @@ function readArrivalLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21102,7 +21259,7 @@ function readArrivalLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21130,7 +21287,7 @@ function readArrivalLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21376,7 +21533,7 @@ function readArrivalLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ArrivalLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -21400,7 +21557,7 @@ function readAssociationRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AssociationRoleType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21475,7 +21632,7 @@ function readAuthorityForAerialRefuelling(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAerialRefuelling {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21528,7 +21685,7 @@ function readAuthorityForAerialRefuellingPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAerialRefuellingPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21556,7 +21713,7 @@ function readAuthorityForAerialRefuellingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAerialRefuellingType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21608,7 +21765,7 @@ function readAuthorityForAerialRefuellingTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAerialRefuellingTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -21632,7 +21789,7 @@ function readAuthorityForAirspace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAirspace {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21688,7 +21845,7 @@ function readAuthorityForAirspaceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAirspaceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21767,7 +21924,7 @@ function readAuthorityForAirspaceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAirspaceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21795,7 +21952,7 @@ function readAuthorityForAirspaceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAirspaceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21873,7 +22030,7 @@ function readAuthorityForAirspaceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForAirspaceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -21897,7 +22054,7 @@ function readAuthorityForNavaidEquipment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForNavaidEquipment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21950,7 +22107,7 @@ function readAuthorityForNavaidEquipmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForNavaidEquipmentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -21978,7 +22135,7 @@ function readAuthorityForNavaidEquipmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForNavaidEquipmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22030,7 +22187,7 @@ function readAuthorityForNavaidEquipmentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForNavaidEquipmentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -22054,7 +22211,7 @@ function readAuthorityForSpecialNavigationStation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationStation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22107,7 +22264,7 @@ function readAuthorityForSpecialNavigationStationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationStationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22135,7 +22292,7 @@ function readAuthorityForSpecialNavigationStationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationStationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22187,7 +22344,7 @@ function readAuthorityForSpecialNavigationStationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationStationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -22211,7 +22368,7 @@ function readAuthorityForSpecialNavigationSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22264,7 +22421,7 @@ function readAuthorityForSpecialNavigationSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationSystemPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22292,7 +22449,7 @@ function readAuthorityForSpecialNavigationSystemType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationSystemType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22344,7 +22501,7 @@ function readAuthorityForSpecialNavigationSystemTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AuthorityForSpecialNavigationSystemTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -22368,7 +22525,7 @@ function readAxis(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Axis {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22439,7 +22596,7 @@ function readAxisAbbrev(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AxisAbbrev {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -22467,7 +22624,7 @@ function readAxisDirection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AxisDirection {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -22493,7 +22650,7 @@ function readAzimuth(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Azimuth {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22549,7 +22706,7 @@ function readAzimuthTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AzimuthTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22714,7 +22871,7 @@ function readAzimuthTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AzimuthTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22742,7 +22899,7 @@ function readAzimuthTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AzimuthTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22906,7 +23063,7 @@ function readAzimuthTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.AzimuthTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -22930,7 +23087,7 @@ function readBag(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Bag {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -22997,7 +23154,7 @@ function readBaseCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23099,7 +23256,7 @@ function readBaseCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23203,7 +23360,7 @@ function readBaseGeodeticCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseGeodeticCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23274,7 +23431,7 @@ function readBaseGeographicCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseGeographicCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23345,7 +23502,7 @@ function readBaseSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23455,7 +23612,7 @@ function readBaseUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BaseUnit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23529,7 +23686,7 @@ function readBasicMessageMemberAIXMPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BasicMessageMemberAIXMPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -23998,7 +24155,7 @@ function readBezier(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Bezier {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24079,7 +24236,7 @@ function readBinary(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Binary {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["src"], true, options);
@@ -24107,7 +24264,7 @@ function readBinaryPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BinaryPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24137,7 +24294,7 @@ function readBinaryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BinaryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["src"], true, options);
@@ -24164,7 +24321,7 @@ function readBooleanElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BooleanElement {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -24192,7 +24349,7 @@ function readBooleanElementNil(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BooleanElementNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
@@ -24215,7 +24372,7 @@ function readBooleanList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BooleanList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -24238,7 +24395,7 @@ function readBooleanPropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BooleanPropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24268,7 +24425,7 @@ function readBoundedBy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BoundedBy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24314,7 +24471,7 @@ function readBoundingShapeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BoundingShapeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24359,7 +24516,7 @@ function readBSpline(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.BSpline {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24445,7 +24602,7 @@ function readCallsignDetail(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CallsignDetail {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24498,7 +24655,7 @@ function readCallsignDetailPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CallsignDetailPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24526,7 +24683,7 @@ function readCallsignDetailType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CallsignDetailType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24578,7 +24735,7 @@ function readCallsignDetailTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CallsignDetailTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -24602,7 +24759,7 @@ function readCartesianCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CartesianCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24675,7 +24832,7 @@ function readCartesianCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CartesianCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24746,7 +24903,7 @@ function readCartesianCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CartesianCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24816,7 +24973,7 @@ function readCartesianCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CartesianCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24887,7 +25044,7 @@ function readCartesianCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CartesianCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -24959,7 +25116,7 @@ function readCatalogSymbol(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CatalogSymbol {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -24987,7 +25144,7 @@ function readCategory(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Category {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace", "nilReason"], true, options);
@@ -25020,7 +25177,7 @@ function readCategoryExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CategoryExtent {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -25048,7 +25205,7 @@ function readCategoryList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CategoryList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -25076,7 +25233,7 @@ function readCategoryNil(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CategoryNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
@@ -25099,7 +25256,7 @@ function readCenterLineOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CenterLineOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25203,7 +25360,7 @@ function readCenterOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CenterOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25292,7 +25449,7 @@ function readChangeOverPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ChangeOverPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25348,7 +25505,7 @@ function readChangeOverPointTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ChangeOverPointTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25452,7 +25609,7 @@ function readChangeOverPointTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ChangeOverPointTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25480,7 +25637,7 @@ function readChangeOverPointTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ChangeOverPointTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25583,7 +25740,7 @@ function readChangeOverPointTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ChangeOverPointTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -25607,7 +25764,7 @@ function readCharacterString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CharacterString {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -25630,7 +25787,7 @@ function readCharacterStringPropertyTypeDefault(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CharacterStringPropertyTypeDefault {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25765,7 +25922,7 @@ function readCheckpointINS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointINS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25821,7 +25978,7 @@ function readCheckpointINSTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointINSTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25940,7 +26097,7 @@ function readCheckpointINSTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointINSTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -25968,7 +26125,7 @@ function readCheckpointINSTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointINSTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26086,7 +26243,7 @@ function readCheckpointINSTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointINSTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -26110,7 +26267,7 @@ function readCheckpointVOR(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointVOR {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26166,7 +26323,7 @@ function readCheckpointVORTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointVORTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26285,7 +26442,7 @@ function readCheckpointVORTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointVORTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26313,7 +26470,7 @@ function readCheckpointVORTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointVORTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26431,7 +26588,7 @@ function readCheckpointVORTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CheckpointVORTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -26455,7 +26612,7 @@ function readCIAddress(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIAddress {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26580,7 +26737,7 @@ function readCIAddressPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIAddressPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26650,7 +26807,7 @@ function readCIAddressType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIAddressType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26774,7 +26931,7 @@ function readCICitation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CICitation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -26950,7 +27107,7 @@ function readCICitationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CICitationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27020,7 +27177,7 @@ function readCICitationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CICitationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27195,7 +27352,7 @@ function readCIContact(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIContact {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27273,7 +27430,7 @@ function readCIContactPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIContactPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27343,7 +27500,7 @@ function readCIContactType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIContactType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27420,7 +27577,7 @@ function readCIDate(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIDate {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27457,7 +27614,7 @@ function readCIDatePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIDatePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27527,7 +27684,7 @@ function readCIDateType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIDateType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27563,7 +27720,7 @@ function readCIDateTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIDateTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -27597,7 +27754,7 @@ function readCIDateTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIDateTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27627,7 +27784,7 @@ function readCIOnLineFunctionCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIOnLineFunctionCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -27661,7 +27818,7 @@ function readCIOnLineFunctionCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIOnLineFunctionCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27691,7 +27848,7 @@ function readCIOnlineResource(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIOnlineResource {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27794,7 +27951,7 @@ function readCIOnlineResourcePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIOnlineResourcePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27864,7 +28021,7 @@ function readCIOnlineResourceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIOnlineResourceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -27966,7 +28123,7 @@ function readCIPresentationFormCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIPresentationFormCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -28000,7 +28157,7 @@ function readCIPresentationFormCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIPresentationFormCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28030,7 +28187,7 @@ function readCircle(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Circle {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28103,7 +28260,7 @@ function readCircleByCenterPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CircleByCenterPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28175,7 +28332,7 @@ function readCircleSector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CircleSector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28278,7 +28435,7 @@ function readCircleSectorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CircleSectorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28306,7 +28463,7 @@ function readCircleSectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CircleSectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28408,7 +28565,7 @@ function readCircleSectorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CircleSectorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -28432,7 +28589,7 @@ function readCirclingArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28488,7 +28645,7 @@ function readCirclingAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28581,7 +28738,7 @@ function readCirclingAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28609,7 +28766,7 @@ function readCirclingAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28701,7 +28858,7 @@ function readCirclingAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -28725,7 +28882,7 @@ function readCirclingRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingRestriction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28792,7 +28949,7 @@ function readCirclingRestrictionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingRestrictionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28820,7 +28977,7 @@ function readCirclingRestrictionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingRestrictionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28886,7 +29043,7 @@ function readCirclingRestrictionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CirclingRestrictionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -28910,7 +29067,7 @@ function readCIResponsibleParty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIResponsibleParty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -28997,7 +29154,7 @@ function readCIResponsiblePartyPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIResponsiblePartyPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29067,7 +29224,7 @@ function readCIResponsiblePartyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIResponsiblePartyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29153,7 +29310,7 @@ function readCIRoleCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIRoleCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -29187,7 +29344,7 @@ function readCIRoleCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CIRoleCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29217,7 +29374,7 @@ function readCISeries(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CISeries {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29296,7 +29453,7 @@ function readCISeriesPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CISeriesPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29366,7 +29523,7 @@ function readCISeriesType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CISeriesType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29444,7 +29601,7 @@ function readCITelephone(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CITelephone {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29505,7 +29662,7 @@ function readCITelephonePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CITelephonePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29575,7 +29732,7 @@ function readCITelephoneType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CITelephoneType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29635,7 +29792,7 @@ function readCity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.City {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29683,7 +29840,7 @@ function readCityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29711,7 +29868,7 @@ function readCityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29758,7 +29915,7 @@ function readCityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -29782,7 +29939,7 @@ function readClothoid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Clothoid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29835,7 +29992,7 @@ function readClothoidTypeRefLocation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ClothoidTypeRefLocation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -29858,7 +30015,7 @@ function readCodeAdditionalEquipmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAdditionalEquipmentType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -29885,7 +30042,7 @@ function readCodeAerialRefuellingPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAerialRefuellingPointType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -29912,7 +30069,7 @@ function readCodeAerialRefuellingPrefixType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAerialRefuellingPrefixType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -29939,7 +30096,7 @@ function readCodeAerialRefuellingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAerialRefuellingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -29966,7 +30123,7 @@ function readCodeAircraftCategoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftCategoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -29993,7 +30150,7 @@ function readCodeAircraftEngineNumberType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftEngineNumberType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30020,7 +30177,7 @@ function readCodeAircraftEngineType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftEngineType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30047,7 +30204,7 @@ function readCodeAircraftFieldLengthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftFieldLengthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30074,7 +30231,7 @@ function readCodeAircraftGroundServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftGroundServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30101,7 +30258,7 @@ function readCodeAircraftICAOType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftICAOType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30128,7 +30285,7 @@ function readCodeAircraftLandingCategoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftLandingCategoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30155,7 +30312,7 @@ function readCodeAircraftStandType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftStandType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30182,7 +30339,7 @@ function readCodeAircraftWingspanClassType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAircraftWingspanClassType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30209,7 +30366,7 @@ function readCodeAirportHeliportCollocationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirportHeliportCollocationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30236,7 +30393,7 @@ function readCodeAirportHeliportDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirportHeliportDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30263,7 +30420,7 @@ function readCodeAirportHeliportType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirportHeliportType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30290,7 +30447,7 @@ function readCodeAirportSignType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirportSignType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30317,7 +30474,7 @@ function readCodeAirportWarningType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirportWarningType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30344,7 +30501,7 @@ function readCodeAirspaceActivityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceActivityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30371,7 +30528,7 @@ function readCodeAirspaceAggregationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceAggregationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30398,7 +30555,7 @@ function readCodeAirspaceClassificationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceClassificationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30425,7 +30582,7 @@ function readCodeAirspaceDependencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceDependencyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30452,7 +30609,7 @@ function readCodeAirspaceDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30479,7 +30636,7 @@ function readCodeAirspacePointPositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspacePointPositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30506,7 +30663,7 @@ function readCodeAirspaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAirspaceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30533,7 +30690,7 @@ function readCodeAltitudeAdjustmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAltitudeAdjustmentType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30560,7 +30717,7 @@ function readCodeAltitudeUseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAltitudeUseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30587,7 +30744,7 @@ function readCodeApproachLightingICAOType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApproachLightingICAOType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30614,7 +30771,7 @@ function readCodeApproachLightingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApproachLightingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30641,7 +30798,7 @@ function readCodeApproachPrecisionCategoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApproachPrecisionCategoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30668,7 +30825,7 @@ function readCodeApproachPrefixType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApproachPrefixType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30695,7 +30852,7 @@ function readCodeApproachType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApproachType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30722,7 +30879,7 @@ function readCodeApprovalType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApprovalType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30749,7 +30906,7 @@ function readCodeApronElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApronElementType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30776,7 +30933,7 @@ function readCodeApronSectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeApronSectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30803,7 +30960,7 @@ function readCodeArcDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeArcDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30830,7 +30987,7 @@ function readCodeAreaAltitudeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAreaAltitudeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30857,7 +31014,7 @@ function readCodeArrestingGearEnergyAbsorbType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeArrestingGearEnergyAbsorbType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30884,7 +31041,7 @@ function readCodeArrestingGearEngageDeviceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeArrestingGearEngageDeviceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30911,7 +31068,7 @@ function readCodeATCReportingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeATCReportingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30938,7 +31095,7 @@ function readCodeAuralMorseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAuralMorseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30965,7 +31122,7 @@ function readCodeAuthorityRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAuthorityRoleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -30992,7 +31149,7 @@ function readCodeAuthorityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAuthorityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31019,7 +31176,7 @@ function readCodeAviationStandardsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeAviationStandardsType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31046,7 +31203,7 @@ function readCodeBearingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeBearingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31073,7 +31230,7 @@ function readCodeBuoyDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeBuoyDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31100,7 +31257,7 @@ function readCodeBuoyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeBuoyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31127,7 +31284,7 @@ function readCodeCardinalDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCardinalDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31154,7 +31311,7 @@ function readCodeCheckpointCategoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCheckpointCategoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31181,7 +31338,7 @@ function readCodeColourType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeColourType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31208,7 +31365,7 @@ function readCodeCommunicationChannelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCommunicationChannelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31235,7 +31392,7 @@ function readCodeCommunicationDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCommunicationDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31262,7 +31419,7 @@ function readCodeCommunicationModeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCommunicationModeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31289,7 +31446,7 @@ function readCodeComparisonType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeComparisonType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31316,7 +31473,7 @@ function readCodeContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeContaminationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31343,7 +31500,7 @@ function readCodeCourseQualityGBASType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCourseQualityGBASType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31370,7 +31527,7 @@ function readCodeCourseQualityILSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCourseQualityILSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31397,7 +31554,7 @@ function readCodeCourseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeCourseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31424,7 +31581,7 @@ function readCodeDataAssessmentStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDataAssessmentStatusType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31451,7 +31608,7 @@ function readCodeDataLinkStandardType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDataLinkStandardType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31478,7 +31635,7 @@ function readCodeDayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31505,7 +31662,7 @@ function readCodeDeclaredDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDeclaredDistanceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31532,7 +31689,7 @@ function readCodeDesignatedPointDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDesignatedPointDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31559,7 +31716,7 @@ function readCodeDesignatedPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDesignatedPointType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31586,7 +31743,7 @@ function readCodeDesignStandardType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDesignStandardType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31613,7 +31770,7 @@ function readCodeDirectionReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDirectionReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31640,7 +31797,7 @@ function readCodeDirectionTurnType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDirectionTurnType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31667,7 +31824,7 @@ function readCodeDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31694,7 +31851,7 @@ function readCodeDistanceIndicationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDistanceIndicationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31721,7 +31878,7 @@ function readCodeDistanceVerticalUomType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDistanceVerticalUomType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31748,7 +31905,7 @@ function readCodeDMEChannelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDMEChannelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31775,7 +31932,7 @@ function readCodeDMEType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeDMEType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31802,7 +31959,7 @@ function readCodeEmissionBandType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeEmissionBandType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31829,7 +31986,7 @@ function readCodeEquipmentAntiCollisionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeEquipmentAntiCollisionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31856,7 +32013,7 @@ function readCodeEquipmentUnavailableType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeEquipmentUnavailableType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31883,7 +32040,7 @@ function readCodeFacilityRankingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFacilityRankingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31910,7 +32067,7 @@ function readCodeFinalSegmentPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFinalSegmentPointType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31937,7 +32094,7 @@ function readCodeFireFightingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFireFightingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31964,7 +32121,7 @@ function readCodeFlightDestinationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightDestinationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -31991,7 +32148,7 @@ function readCodeFlightOriginType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightOriginType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32018,7 +32175,7 @@ function readCodeFlightPurposeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightPurposeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32045,7 +32202,7 @@ function readCodeFlightRestrictionDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightRestrictionDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32072,7 +32229,7 @@ function readCodeFlightRestrictionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightRestrictionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32099,7 +32256,7 @@ function readCodeFlightRuleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightRuleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32126,7 +32283,7 @@ function readCodeFlightStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightStatusType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32153,7 +32310,7 @@ function readCodeFlightType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlightType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32180,7 +32337,7 @@ function readCodeFlowConditionOperationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFlowConditionOperationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32207,7 +32364,7 @@ function readCodeFreeFlightType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFreeFlightType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32234,7 +32391,7 @@ function readCodeFrictionDeviceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFrictionDeviceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32261,7 +32418,7 @@ function readCodeFrictionEstimateType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFrictionEstimateType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32288,7 +32445,7 @@ function readCodeFuelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeFuelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32315,7 +32472,7 @@ function readCodeGangwayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGangwayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32342,7 +32499,7 @@ function readCodeGBASApproachServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGBASApproachServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32369,7 +32526,7 @@ function readCodeGeoBorderType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGeoBorderType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32396,7 +32553,7 @@ function readCodeGradeSeparationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGradeSeparationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32423,7 +32580,7 @@ function readCodeGroundLightingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGroundLightingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32450,7 +32607,7 @@ function readCodeGuidanceLineType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeGuidanceLineType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32477,7 +32634,7 @@ function readCodeHeightReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeHeightReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32504,7 +32661,7 @@ function readCodeHelicopterPerformanceClassType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeHelicopterPerformanceClassType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32531,7 +32688,7 @@ function readCodeHoldingCategoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeHoldingCategoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32558,7 +32715,7 @@ function readCodeHoldingUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeHoldingUsageType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32585,7 +32742,7 @@ function readCodeHoldingUseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeHoldingUseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32612,7 +32769,7 @@ function readCodeIATAType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeIATAType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32639,7 +32796,7 @@ function readCodeICAOCountryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeICAOCountryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32666,7 +32823,7 @@ function readCodeICAOType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeICAOType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32693,7 +32850,7 @@ function readCodeILSBackCourseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeILSBackCourseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32720,7 +32877,7 @@ function readCodeIntegrityLevelILSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeIntegrityLevelILSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32747,7 +32904,7 @@ function readCodeIntensityStandByType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeIntensityStandByType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32774,7 +32931,7 @@ function readCodeLanguageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLanguageType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32801,7 +32958,7 @@ function readCodeLevelSeriesType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLevelSeriesType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32828,7 +32985,7 @@ function readCodeLevelTableDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLevelTableDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32855,7 +33012,7 @@ function readCodeLevelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLevelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32882,7 +33039,7 @@ function readCodeLightDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32909,7 +33066,7 @@ function readCodeLightHoldingPositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightHoldingPositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32936,7 +33093,7 @@ function readCodeLightingJARType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightingJARType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32963,7 +33120,7 @@ function readCodeLightingTechnologyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightingTechnologyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -32990,7 +33147,7 @@ function readCodeLightIntensityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightIntensityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33017,7 +33174,7 @@ function readCodeLightSourceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLightSourceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33044,7 +33201,7 @@ function readCodeListValueType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeListValueType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -33077,7 +33234,7 @@ function readCodeLoadingBridgeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLoadingBridgeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33104,7 +33261,7 @@ function readCodeLocationQualifierType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLocationQualifierType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33131,7 +33288,7 @@ function readCodeLogicalOperatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeLogicalOperatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33158,7 +33315,7 @@ function readCodeMarkerBeaconSignalType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMarkerBeaconSignalType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33185,7 +33342,7 @@ function readCodeMarkingConditionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMarkingConditionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33212,7 +33369,7 @@ function readCodeMarkingStyleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMarkingStyleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33239,7 +33396,7 @@ function readCodeMeteoConditionsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMeteoConditionsType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33266,7 +33423,7 @@ function readCodeMilitaryOperationsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMilitaryOperationsType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33293,7 +33450,7 @@ function readCodeMilitaryRoutePointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMilitaryRoutePointType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33320,7 +33477,7 @@ function readCodeMilitaryStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMilitaryStatusType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33347,7 +33504,7 @@ function readCodeMilitaryTrainingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMilitaryTrainingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33374,7 +33531,7 @@ function readCodeMinimaFinalApproachPathType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMinimaFinalApproachPathType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33401,7 +33558,7 @@ function readCodeMissedApproachType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMissedApproachType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33428,7 +33585,7 @@ function readCodeMLSAzimuthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMLSAzimuthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33455,7 +33612,7 @@ function readCodeMLSChannelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeMLSChannelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33482,7 +33639,7 @@ function readCodeNavaidDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavaidDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33509,7 +33666,7 @@ function readCodeNavaidPurposeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavaidPurposeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33536,7 +33693,7 @@ function readCodeNavaidServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavaidServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33563,7 +33720,7 @@ function readCodeNavigationAreaRestrictionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavigationAreaRestrictionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33590,7 +33747,7 @@ function readCodeNavigationAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavigationAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33617,7 +33774,7 @@ function readCodeNavigationEquipmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavigationEquipmentType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33644,7 +33801,7 @@ function readCodeNavigationSpecificationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavigationSpecificationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33671,7 +33828,7 @@ function readCodeNavigationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNavigationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33698,7 +33855,7 @@ function readCodeNDBUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNDBUsageType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33725,7 +33882,7 @@ function readCodeNitrogenType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNitrogenType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33752,7 +33909,7 @@ function readCodeNorthReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNorthReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33779,7 +33936,7 @@ function readCodeNotePurposeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeNotePurposeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33806,7 +33963,7 @@ function readCodeObstacleAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeObstacleAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33833,7 +33990,7 @@ function readCodeObstacleAssessmentSurfaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeObstacleAssessmentSurfaceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33860,7 +34017,7 @@ function readCodeObstructionIdSurfaceZoneType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeObstructionIdSurfaceZoneType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33887,7 +34044,7 @@ function readCodeOilType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOilType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33914,7 +34071,7 @@ function readCodeOperationAirportHeliportType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOperationAirportHeliportType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33941,7 +34098,7 @@ function readCodeOperationManoeuvringAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOperationManoeuvringAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33968,7 +34125,7 @@ function readCodeOrganisationDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOrganisationDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -33995,7 +34152,7 @@ function readCodeOrganisationHierarchyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOrganisationHierarchyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34022,7 +34179,7 @@ function readCodeOrganisationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOrganisationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34049,7 +34206,7 @@ function readCodeOxygenType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeOxygenType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34076,7 +34233,7 @@ function readCodePARType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePARType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34103,7 +34260,7 @@ function readCodePassengerServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePassengerServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34130,7 +34287,7 @@ function readCodePavementBehaviourType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePavementBehaviourType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34157,7 +34314,7 @@ function readCodePavementStrengthMethodType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePavementStrengthMethodType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34184,7 +34341,7 @@ function readCodePavementSubgradeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePavementSubgradeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34211,7 +34368,7 @@ function readCodePilotControlledLightingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePilotControlledLightingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34238,7 +34395,7 @@ function readCodePointUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePointUsageType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34265,7 +34422,7 @@ function readCodePositionInILSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePositionInILSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34292,7 +34449,7 @@ function readCodePrimaryRadarType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodePrimaryRadarType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34319,7 +34476,7 @@ function readCodeProcedureAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeProcedureAvailabilityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34346,7 +34503,7 @@ function readCodeProcedureCodingStandardType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeProcedureCodingStandardType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34373,7 +34530,7 @@ function readCodeProcedureFixRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeProcedureFixRoleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34400,7 +34557,7 @@ function readCodeProcedurePhaseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeProcedurePhaseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34427,7 +34584,7 @@ function readCodeProtectAreaSectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeProtectAreaSectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34454,7 +34611,7 @@ function readCodeRadarServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRadarServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34481,7 +34638,7 @@ function readCodeRadioEmissionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRadioEmissionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34508,7 +34665,7 @@ function readCodeRadioFrequencyAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRadioFrequencyAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34535,7 +34692,7 @@ function readCodeRadioSignalType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRadioSignalType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34562,7 +34719,7 @@ function readCodeReferencePathIdentifierType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeReferencePathIdentifierType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34589,7 +34746,7 @@ function readCodeReferenceRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeReferenceRoleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34616,7 +34773,7 @@ function readCodeReflectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeReflectorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34643,7 +34800,7 @@ function readCodeRelativeLocationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRelativeLocationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34670,7 +34827,7 @@ function readCodeRelativePositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRelativePositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34697,7 +34854,7 @@ function readCodeRoadType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRoadType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34724,7 +34881,7 @@ function readCodeRouteAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteAvailabilityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34751,7 +34908,7 @@ function readCodeRouteDesignatorLetterType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteDesignatorLetterType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34778,7 +34935,7 @@ function readCodeRouteDesignatorPrefixType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteDesignatorPrefixType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34805,7 +34962,7 @@ function readCodeRouteDesignatorSuffixType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteDesignatorSuffixType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34832,7 +34989,7 @@ function readCodeRouteDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteDirectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34859,7 +35016,7 @@ function readCodeRouteIndicatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteIndicatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34886,7 +35043,7 @@ function readCodeRouteOriginType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteOriginType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34913,7 +35070,7 @@ function readCodeRouteSegmentPathType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteSegmentPathType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34940,7 +35097,7 @@ function readCodeRouteType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRouteType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34967,7 +35124,7 @@ function readCodeRuleProcedureTitleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRuleProcedureTitleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -34994,7 +35151,7 @@ function readCodeRuleProcedureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRuleProcedureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35021,7 +35178,7 @@ function readCodeRunwayApproachGuidanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayApproachGuidanceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35048,7 +35205,7 @@ function readCodeRunwayElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayElementType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35075,7 +35232,7 @@ function readCodeRunwayLightType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayLightType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35102,7 +35259,7 @@ function readCodeRunwayMarkingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayMarkingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35129,7 +35286,7 @@ function readCodeRunwayPointRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayPointRoleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35156,7 +35313,7 @@ function readCodeRunwayProtectionAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayProtectionAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35183,7 +35340,7 @@ function readCodeRunwaySectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwaySectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35210,7 +35367,7 @@ function readCodeRunwayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRunwayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35237,7 +35394,7 @@ function readCodeRVRReadingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRVRReadingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35264,7 +35421,7 @@ function readCodeRVSMPointRoleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRVSMPointRoleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35291,7 +35448,7 @@ function readCodeRVSMType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeRVSMType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35318,7 +35475,7 @@ function readCodeSatelliteApproachType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSatelliteApproachType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35345,7 +35502,7 @@ function readCodeSatelliteNavigationServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSatelliteNavigationServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35372,7 +35529,7 @@ function readCodeSatelliteSystemType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSatelliteSystemType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35399,7 +35556,7 @@ function readCodeSegmentedCircleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSegmentedCircleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35426,7 +35583,7 @@ function readCodeSegmentPathType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSegmentPathType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35453,7 +35610,7 @@ function readCodeSegmentTerminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSegmentTerminationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35480,7 +35637,7 @@ function readCodeServiceATCType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeServiceATCType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35507,7 +35664,7 @@ function readCodeServiceATFMType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeServiceATFMType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35534,7 +35691,7 @@ function readCodeServiceGroundControlType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeServiceGroundControlType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35561,7 +35718,7 @@ function readCodeServiceInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeServiceInformationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35588,7 +35745,7 @@ function readCodeServiceSARType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeServiceSARType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35615,7 +35772,7 @@ function readCodeSideType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSideType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35642,7 +35799,7 @@ function readCodeSignalPerformanceILSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSignalPerformanceILSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35669,7 +35826,7 @@ function readCodeSignalPolarizationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSignalPolarizationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35696,7 +35853,7 @@ function readCodeSpecialDateType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpecialDateType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35723,7 +35880,7 @@ function readCodeSpecialNavigationChainDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpecialNavigationChainDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35750,7 +35907,7 @@ function readCodeSpecialNavigationStationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpecialNavigationStationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35777,7 +35934,7 @@ function readCodeSpecialNavigationSystemType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpecialNavigationSystemType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35804,7 +35961,7 @@ function readCodeSpeedInterpretationUseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpeedInterpretationUseType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35831,7 +35988,7 @@ function readCodeSpeedReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSpeedReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35858,7 +36015,7 @@ function readCodeStandbyPowerType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStandbyPowerType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35885,7 +36042,7 @@ function readCodeStatusAirportType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusAirportType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35912,7 +36069,7 @@ function readCodeStatusAirspaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusAirspaceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35939,7 +36096,7 @@ function readCodeStatusConstructionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusConstructionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35966,7 +36123,7 @@ function readCodeStatusNavaidType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusNavaidType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -35993,7 +36150,7 @@ function readCodeStatusOperationsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusOperationsType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36020,7 +36177,7 @@ function readCodeStatusServiceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeStatusServiceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36047,7 +36204,7 @@ function readCodeSurfaceCompositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSurfaceCompositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36074,7 +36231,7 @@ function readCodeSurfaceConditionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSurfaceConditionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36101,7 +36258,7 @@ function readCodeSurfacePreparationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSurfacePreparationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36128,7 +36285,7 @@ function readCodeSystemActivationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeSystemActivationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36155,7 +36312,7 @@ function readCodeTAAType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTAAType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36182,7 +36339,7 @@ function readCodeTACANChannelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTACANChannelType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36209,7 +36366,7 @@ function readCodeTaxiHoldingPositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTaxiHoldingPositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36236,7 +36393,7 @@ function readCodeTaxiwayElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTaxiwayElementType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36263,7 +36420,7 @@ function readCodeTaxiwayMarkingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTaxiwayMarkingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36290,7 +36447,7 @@ function readCodeTaxiwaySectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTaxiwaySectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36317,7 +36474,7 @@ function readCodeTaxiwayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTaxiwayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36344,7 +36501,7 @@ function readCodeTDMAEightSlotsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTDMAEightSlotsType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36371,7 +36528,7 @@ function readCodeTelecomNetworkType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTelecomNetworkType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36398,7 +36555,7 @@ function readCodeTelephoneSystemType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTelephoneSystemType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36425,7 +36582,7 @@ function readCodeTimeEventCombinationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTimeEventCombinationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36452,7 +36609,7 @@ function readCodeTimeEventType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTimeEventType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36479,7 +36636,7 @@ function readCodeTimeReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTimeReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36506,7 +36663,7 @@ function readCodeTLOFSectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTLOFSectionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36533,7 +36690,7 @@ function readCodeTrajectoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTrajectoryType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36560,7 +36717,7 @@ function readCodeTransponderType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTransponderType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36587,7 +36744,7 @@ function readCodeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -36614,7 +36771,7 @@ function readCodeTypeDefault(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTypeDefault {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -36646,7 +36803,7 @@ function readCodeTyrePressureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeTyrePressureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36673,7 +36830,7 @@ function readCodeUnitDependencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeUnitDependencyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36700,7 +36857,7 @@ function readCodeUnitType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeUnitType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36727,7 +36884,7 @@ function readCodeUpperAlphanumericType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeUpperAlphanumericType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36754,7 +36911,7 @@ function readCodeUpperAlphaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeUpperAlphaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36781,7 +36938,7 @@ function readCodeUsageLimitationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeUsageLimitationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36808,7 +36965,7 @@ function readCodeValueInterpretationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeValueInterpretationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36835,7 +36992,7 @@ function readCodeVASISType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVASISType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36862,7 +37019,7 @@ function readCodeVerticalReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVerticalReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36889,7 +37046,7 @@ function readCodeVerticalStructureMarkingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVerticalStructureMarkingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36916,7 +37073,7 @@ function readCodeVerticalStructureMaterialType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVerticalStructureMaterialType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36943,7 +37100,7 @@ function readCodeVerticalStructureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVerticalStructureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36970,7 +37127,7 @@ function readCodeVisualDockingGuidanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVisualDockingGuidanceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -36997,7 +37154,7 @@ function readCodeVORType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeVORType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37024,7 +37181,7 @@ function readCodeWakeTurbulenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWakeTurbulenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37051,7 +37208,7 @@ function readCodeWeatherSourceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWeatherSourceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37078,7 +37235,7 @@ function readCodeWeekDayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWeekDayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37105,7 +37262,7 @@ function readCodeWithAuthorityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWithAuthorityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -37130,7 +37287,7 @@ function readCodeWithAuthorityTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWithAuthorityTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -37157,7 +37314,7 @@ function readCodeWorkAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeWorkAreaType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37184,7 +37341,7 @@ function readCodeYesNoType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CodeYesNoType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -37211,7 +37368,7 @@ function readComponentReferenceSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ComponentReferenceSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37313,7 +37470,7 @@ function readCompositeCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompositeCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37398,7 +37555,7 @@ function readCompositeSolid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompositeSolid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37483,7 +37640,7 @@ function readCompositeSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompositeSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37568,7 +37725,7 @@ function readCompositeValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompositeValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37640,7 +37797,7 @@ function readCompoundCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompoundCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37725,7 +37882,7 @@ function readCompoundCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompoundCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37796,7 +37953,7 @@ function readCompoundCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CompoundCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37880,7 +38037,7 @@ function readConcatenatedOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConcatenatedOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -37988,7 +38145,7 @@ function readConcatenatedOperationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConcatenatedOperationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38059,7 +38216,7 @@ function readConcatenatedOperationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConcatenatedOperationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38166,7 +38323,7 @@ function readConditionCombination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConditionCombination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38256,7 +38413,7 @@ function readConditionCombinationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConditionCombinationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38284,7 +38441,7 @@ function readConditionCombinationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConditionCombinationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38373,7 +38530,7 @@ function readConditionCombinationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConditionCombinationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -38397,7 +38554,7 @@ function readCone(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Cone {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38446,7 +38603,7 @@ function readContactInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ContactInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38520,7 +38677,7 @@ function readContactInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ContactInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38548,7 +38705,7 @@ function readContactInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ContactInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38621,7 +38778,7 @@ function readContactInformationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ContactInformationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -38645,7 +38802,7 @@ function readConventionalUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConventionalUnit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38733,7 +38890,7 @@ function readConversion(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Conversion {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38836,7 +38993,7 @@ function readConversionElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConversionElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38907,7 +39064,7 @@ function readConversionRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConversionRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -38978,7 +39135,7 @@ function readConversionToPreferredUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConversionToPreferredUnit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39012,7 +39169,7 @@ function readConversionToPreferredUnitType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConversionToPreferredUnitType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39045,7 +39202,7 @@ function readConversionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ConversionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39147,7 +39304,7 @@ function readCoordinateOperationAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateOperationAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39231,7 +39388,7 @@ function readCoordinateOperationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateOperationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39318,7 +39475,7 @@ function readCoordinates(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Coordinates {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["decimal", "cs", "ts"], true, options);
@@ -39356,7 +39513,7 @@ function readCoordinatesType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinatesType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["decimal", "cs", "ts"], true, options);
@@ -39393,7 +39550,7 @@ function readCoordinateSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39504,7 +39661,7 @@ function readCoordinateSystemAxis(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateSystemAxis {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39584,7 +39741,7 @@ function readCoordinateSystemAxisRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateSystemAxisRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39655,7 +39812,7 @@ function readCoordinateSystemAxisType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateSystemAxisType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39734,7 +39891,7 @@ function readCoordinateSystemRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordinateSystemRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39845,7 +40002,7 @@ function readCoordOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoordOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -39932,7 +40089,7 @@ function readCount(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Count {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -39960,7 +40117,7 @@ function readCountExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CountExtent {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -39983,7 +40140,7 @@ function readCountList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CountList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -40006,7 +40163,7 @@ function readCountNil(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CountNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
@@ -40029,7 +40186,7 @@ function readCountry(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Country {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -40063,7 +40220,7 @@ function readCountryPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CountryPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40093,7 +40250,7 @@ function readCourseGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CourseGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40151,7 +40308,7 @@ function readCourseGroupPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CourseGroupPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40179,7 +40336,7 @@ function readCourseGroupType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CourseGroupType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40236,7 +40393,7 @@ function readCourseGroupTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CourseGroupTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -40260,7 +40417,7 @@ function readCoverageFunction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoverageFunction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40296,7 +40453,7 @@ function readCoverageFunctionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoverageFunctionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40331,7 +40488,7 @@ function readCoverageMappingRule(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CoverageMappingRule {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40362,7 +40519,7 @@ function readCRSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CRSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40466,7 +40623,7 @@ function readCrsRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CrsRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40571,7 +40728,7 @@ function readCubicSpline(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CubicSpline {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40650,7 +40807,7 @@ function readCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Curve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40728,7 +40885,7 @@ function readCurveArrayProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveArrayProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40786,7 +40943,7 @@ function readCurveArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40843,7 +41000,7 @@ function readCurveElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -40940,7 +41097,7 @@ function readCurveMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41044,7 +41201,7 @@ function readCurveMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41102,7 +41259,7 @@ function readCurveProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41206,7 +41363,7 @@ function readCurvePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurvePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41309,7 +41466,7 @@ function readCurvePropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurvePropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41337,7 +41494,7 @@ function readCurveSegmentArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveSegmentArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41410,7 +41567,7 @@ function readCurveTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41506,7 +41663,7 @@ function readCurveTypeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CurveTypeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -41530,7 +41687,7 @@ function readCylinder(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Cylinder {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41579,7 +41736,7 @@ function readCylindricalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CylindricalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41652,7 +41809,7 @@ function readCylindricalCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CylindricalCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41723,7 +41880,7 @@ function readCylindricalCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CylindricalCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41793,7 +41950,7 @@ function readCylindricalCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CylindricalCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41864,7 +42021,7 @@ function readCylindricalCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.CylindricalCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41936,7 +42093,7 @@ function readDataBlock(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DataBlock {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -41970,7 +42127,7 @@ function readDataBlockType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DataBlockType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42003,7 +42160,7 @@ function readDataSource(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DataSource {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -42071,7 +42228,7 @@ function readDataSourceReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DataSourceReference {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -42141,7 +42298,7 @@ function readDateMonthDayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DateMonthDayType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -42168,7 +42325,7 @@ function readDatePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DatePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42203,7 +42360,7 @@ function readDateTimePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DateTimePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42233,7 +42390,7 @@ function readDateTimeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DateTimeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -42260,7 +42417,7 @@ function readDateTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DateTypeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -42287,7 +42444,7 @@ function readDateYearType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DateYearType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -42314,7 +42471,7 @@ function readDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42404,7 +42561,7 @@ function readDecimalPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DecimalPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42434,7 +42591,7 @@ function readDefinedByConversion(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinedByConversion {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42505,7 +42662,7 @@ function readDefinition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Definition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42561,7 +42718,7 @@ function readDefinitionCollection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinitionCollection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42639,7 +42796,7 @@ function readDefinitionMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinitionMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42869,7 +43026,7 @@ function readDefinitionProxy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinitionProxy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42928,7 +43085,7 @@ function readDefinitionProxyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinitionProxyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -42986,7 +43143,7 @@ function readDefinitionRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DefinitionRef {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -43056,7 +43213,7 @@ function readDegrees(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Degrees {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["direction"], true, options);
@@ -43084,7 +43241,7 @@ function readDegreesType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DegreesType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["direction"], true, options);
@@ -43111,7 +43268,7 @@ function readDeicingArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43167,7 +43324,7 @@ function readDeicingAreaMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43223,7 +43380,7 @@ function readDeicingAreaMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43309,7 +43466,7 @@ function readDeicingAreaMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43337,7 +43494,7 @@ function readDeicingAreaMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43422,7 +43579,7 @@ function readDeicingAreaMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -43446,7 +43603,7 @@ function readDeicingAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -43515,7 +43672,7 @@ function readDeicingAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43616,7 +43773,7 @@ function readDeicingAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43644,7 +43801,7 @@ function readDeicingAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43744,7 +43901,7 @@ function readDeicingAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DeicingAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -43768,7 +43925,7 @@ function readDepartureLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DepartureLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -43824,7 +43981,7 @@ function readDepartureLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DepartureLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44071,7 +44228,7 @@ function readDepartureLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DepartureLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44099,7 +44256,7 @@ function readDepartureLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DepartureLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44345,7 +44502,7 @@ function readDepartureLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DepartureLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -44369,7 +44526,7 @@ function readDerivationUnitTerm(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivationUnitTerm {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "exponent"], false, options);
@@ -44397,7 +44554,7 @@ function readDerivationUnitTermType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivationUnitTermType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "exponent"], false, options);
@@ -44424,7 +44581,7 @@ function readDerivedCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivedCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44524,7 +44681,7 @@ function readDerivedCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivedCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44595,7 +44752,7 @@ function readDerivedCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivedCRSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -44621,7 +44778,7 @@ function readDerivedCRSTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivedCRSTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44720,7 +44877,7 @@ function readDerivedUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DerivedUnit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44796,7 +44953,7 @@ function readDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Description {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -44864,7 +45021,7 @@ function readDescriptionReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DescriptionReference {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -44934,7 +45091,7 @@ function readDesignatedPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -44990,7 +45147,7 @@ function readDesignatedPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPointPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -45059,7 +45216,7 @@ function readDesignatedPointTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPointTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45172,7 +45329,7 @@ function readDesignatedPointTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPointTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45200,7 +45357,7 @@ function readDesignatedPointTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPointTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45312,7 +45469,7 @@ function readDesignatedPointTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignatedPointTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -45336,7 +45493,7 @@ function readDesignStandard(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignStandard {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45389,7 +45546,7 @@ function readDesignStandardPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignStandardPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45417,7 +45574,7 @@ function readDesignStandardType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignStandardType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45469,7 +45626,7 @@ function readDesignStandardTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DesignStandardTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -45493,7 +45650,7 @@ function readDictionary(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Dictionary {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45571,7 +45728,7 @@ function readDictionaryEntry(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DictionaryEntry {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45801,7 +45958,7 @@ function readDirectedEdge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedEdge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45882,7 +46039,7 @@ function readDirectedEdgePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedEdgePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -45962,7 +46119,7 @@ function readDirectedFace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedFace {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46043,7 +46200,7 @@ function readDirectedFacePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedFacePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46123,7 +46280,7 @@ function readDirectedNode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedNode {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46204,7 +46361,7 @@ function readDirectedNodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedNodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46284,7 +46441,7 @@ function readDirectedObservation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedObservation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46388,7 +46545,7 @@ function readDirectedObservationAtDistance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedObservationAtDistance {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46527,7 +46684,7 @@ function readDirectedTopoSolid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedTopoSolid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46608,7 +46765,7 @@ function readDirectedTopoSolidPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectedTopoSolidPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46688,7 +46845,7 @@ function readDirectFlightClass(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightClass {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46736,7 +46893,7 @@ function readDirectFlightClassTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightClassTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -46760,7 +46917,7 @@ function readDirectFlightPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46798,7 +46955,7 @@ function readDirectFlightSegment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightSegment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46901,7 +47058,7 @@ function readDirectFlightSegmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightSegmentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -46929,7 +47086,7 @@ function readDirectFlightSegmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightSegmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47031,7 +47188,7 @@ function readDirectFlightSegmentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectFlightSegmentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -47055,7 +47212,7 @@ function readDirection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Direction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47162,7 +47319,7 @@ function readDirectionDescriptionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionDescriptionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47213,7 +47370,7 @@ function readDirectionFinder(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinder {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47269,7 +47426,7 @@ function readDirectionFinderPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinderPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -47338,7 +47495,7 @@ function readDirectionFinderTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinderTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47475,7 +47632,7 @@ function readDirectionFinderTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinderTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47503,7 +47660,7 @@ function readDirectionFinderTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinderTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47639,7 +47796,7 @@ function readDirectionFinderTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionFinderTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -47663,7 +47820,7 @@ function readDirectionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47769,7 +47926,7 @@ function readDirectionVectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectionVectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -47804,7 +47961,7 @@ function readDirectPositionListType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectPositionListType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels", "count"], true, options);
@@ -47851,7 +48008,7 @@ function readDirectPositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectPositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -47893,7 +48050,7 @@ function readDirectPositionTypeDefault(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DirectPositionTypeDefault {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -47940,7 +48097,7 @@ function readDistance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Distance {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -47966,7 +48123,7 @@ function readDistanceElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DistanceElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48054,7 +48211,7 @@ function readDistancePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DistancePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48084,7 +48241,7 @@ function readDistancePropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DistancePropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48112,7 +48269,7 @@ function readDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DistanceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48199,7 +48356,7 @@ function readDistanceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DistanceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -48223,7 +48380,7 @@ function readDME(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DME {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48279,7 +48436,7 @@ function readDMEPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMEPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -48348,7 +48505,7 @@ function readDMETimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMETimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48493,7 +48650,7 @@ function readDMETimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMETimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48521,7 +48678,7 @@ function readDMETimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMETimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48665,7 +48822,7 @@ function readDMETimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMETimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -48689,7 +48846,7 @@ function readDmsAngle(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DmsAngle {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48728,7 +48885,7 @@ function readDMSAngleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DMSAngleType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48766,7 +48923,7 @@ function readDmsAngleValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DmsAngleValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48805,7 +48962,7 @@ function readDomainOfValidity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DomainOfValidity {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -48876,7 +49033,7 @@ function readDomainSet(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DomainSet {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49073,7 +49230,7 @@ function readDQAbsoluteExternalPositionalAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQAbsoluteExternalPositionalAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49178,7 +49335,7 @@ function readDQAccuracyOfATimeMeasurement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQAccuracyOfATimeMeasurement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49283,7 +49440,7 @@ function readDQCompletenessCommission(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQCompletenessCommission {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49388,7 +49545,7 @@ function readDQCompletenessOmission(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQCompletenessOmission {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49493,7 +49650,7 @@ function readDQConceptualConsistency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQConceptualConsistency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49598,7 +49755,7 @@ function readDQConformanceResult(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQConformanceResult {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49649,7 +49806,7 @@ function readDQDataQuality(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQDataQuality {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49695,7 +49852,7 @@ function readDQDataQualityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQDataQualityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49765,7 +49922,7 @@ function readDQDataQualityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQDataQualityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49810,7 +49967,7 @@ function readDQDomainConsistency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQDomainConsistency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -49915,7 +50072,7 @@ function readDQElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQElementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50034,7 +50191,7 @@ function readDQEvaluationMethodTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQEvaluationMethodTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -50068,7 +50225,7 @@ function readDQEvaluationMethodTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQEvaluationMethodTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50098,7 +50255,7 @@ function readDQFormatConsistency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQFormatConsistency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50203,7 +50360,7 @@ function readDQGriddedDataPositionalAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQGriddedDataPositionalAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50308,7 +50465,7 @@ function readDQNonQuantitativeAttributeAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQNonQuantitativeAttributeAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50413,7 +50570,7 @@ function readDQQuantitativeAttributeAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQQuantitativeAttributeAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50518,7 +50675,7 @@ function readDQQuantitativeResult(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQQuantitativeResult {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50578,7 +50735,7 @@ function readDQRelativeInternalPositionalAccuracy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQRelativeInternalPositionalAccuracy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50683,7 +50840,7 @@ function readDQResultPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQResultPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50763,7 +50920,7 @@ function readDQScope(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQScope {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50809,7 +50966,7 @@ function readDQScopePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQScopePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50879,7 +51036,7 @@ function readDQScopeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQScopeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -50924,7 +51081,7 @@ function readDQTemporalConsistency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQTemporalConsistency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51029,7 +51186,7 @@ function readDQTemporalValidity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQTemporalValidity {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51134,7 +51291,7 @@ function readDQThematicClassificationCorrectness(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQThematicClassificationCorrectness {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51239,7 +51396,7 @@ function readDQTopologicalConsistency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DQTopologicalConsistency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51344,7 +51501,7 @@ function readDSAggregatePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSAggregatePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51439,7 +51596,7 @@ function readDSAssociation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSAssociation {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["id", "uuid"], false, options);
@@ -51469,7 +51626,7 @@ function readDSAssociationTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSAssociationTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -51503,7 +51660,7 @@ function readDSAssociationTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSAssociationTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51533,7 +51690,7 @@ function readDSDataSet(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSDataSet {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51576,7 +51733,7 @@ function readDSDataSetPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSDataSetPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51646,7 +51803,7 @@ function readDSDataSetType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSDataSetType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51688,7 +51845,7 @@ function readDSInitiative(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSInitiative {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51743,7 +51900,7 @@ function readDSInitiativeTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSInitiativeTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -51777,7 +51934,7 @@ function readDSInitiativeTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSInitiativeTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51807,7 +51964,7 @@ function readDSOtherAggregate(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSOtherAggregate {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51862,7 +52019,7 @@ function readDSPlatform(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSPlatform {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51917,7 +52074,7 @@ function readDSProductionSeries(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSProductionSeries {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -51972,7 +52129,7 @@ function readDSSensor(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSSensor {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52027,7 +52184,7 @@ function readDSSeries(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSSeries {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52082,7 +52239,7 @@ function readDSStereoMate(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DSStereoMate {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52137,7 +52294,7 @@ function readDynamicFeature(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DynamicFeature {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52242,7 +52399,7 @@ function readDynamicFeatureCollection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DynamicFeatureCollection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52350,7 +52507,7 @@ function readDynamicFeatureMemberType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DynamicFeatureMemberType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52434,7 +52591,7 @@ function readDynamicMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.DynamicMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52519,7 +52676,7 @@ function readEdge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Edge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52601,7 +52758,7 @@ function readEdgeOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EdgeOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52705,7 +52862,7 @@ function readEdgeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EdgeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52786,7 +52943,7 @@ function readElevatedCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52898,7 +53055,7 @@ function readElevatedCurvePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedCurvePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -52926,7 +53083,7 @@ function readElevatedCurveType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedCurveType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53037,7 +53194,7 @@ function readElevatedCurveTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedCurveTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -53061,7 +53218,7 @@ function readElevatedPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53180,7 +53337,7 @@ function readElevatedPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53208,7 +53365,7 @@ function readElevatedPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53326,7 +53483,7 @@ function readElevatedPointTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedPointTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -53350,7 +53507,7 @@ function readElevatedSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53475,7 +53632,7 @@ function readElevatedSurfacePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedSurfacePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53503,7 +53660,7 @@ function readElevatedSurfaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedSurfaceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53627,7 +53784,7 @@ function readElevatedSurfaceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevatedSurfaceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -53651,7 +53808,7 @@ function readElevation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Elevation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53707,7 +53864,7 @@ function readElevationTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevationTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53847,7 +54004,7 @@ function readElevationTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevationTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -53875,7 +54032,7 @@ function readElevationTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevationTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54014,7 +54171,7 @@ function readElevationTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ElevationTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -54038,7 +54195,7 @@ function readEllipsoid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Ellipsoid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54109,7 +54266,7 @@ function readEllipsoidalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54182,7 +54339,7 @@ function readEllipsoidalCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidalCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54253,7 +54410,7 @@ function readEllipsoidalCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidalCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54323,7 +54480,7 @@ function readEllipsoidalCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidalCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54394,7 +54551,7 @@ function readEllipsoidalCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidalCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54466,7 +54623,7 @@ function readEllipsoidElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54528,7 +54685,7 @@ function readEllipsoidRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54599,7 +54756,7 @@ function readEllipsoidType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EllipsoidType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54660,7 +54817,7 @@ function readEngineeringCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54821,7 +54978,7 @@ function readEngineeringCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -54892,7 +55049,7 @@ function readEngineeringCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55052,7 +55209,7 @@ function readEngineeringDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55138,7 +55295,7 @@ function readEngineeringDatumElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringDatumElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55209,7 +55366,7 @@ function readEngineeringDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringDatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55280,7 +55437,7 @@ function readEngineeringDatumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EngineeringDatumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55365,7 +55522,7 @@ function readEnRouteSegmentPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EnRouteSegmentPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55490,7 +55647,7 @@ function readEnRouteSegmentPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EnRouteSegmentPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55518,7 +55675,7 @@ function readEnRouteSegmentPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EnRouteSegmentPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55642,7 +55799,7 @@ function readEnRouteSegmentPointTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EnRouteSegmentPointTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -55666,7 +55823,7 @@ function readEnvelope(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Envelope {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55751,7 +55908,7 @@ function readEnvelopeWithTimePeriod(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EnvelopeWithTimePeriod {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55847,7 +56004,7 @@ function readEquipmentUnavailableAdjustment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55907,7 +56064,7 @@ function readEquipmentUnavailableAdjustmentColumn(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentColumn {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -55975,7 +56132,7 @@ function readEquipmentUnavailableAdjustmentColumnPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentColumnPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56003,7 +56160,7 @@ function readEquipmentUnavailableAdjustmentColumnType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentColumnType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56070,7 +56227,7 @@ function readEquipmentUnavailableAdjustmentColumnTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentColumnTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -56094,7 +56251,7 @@ function readEquipmentUnavailableAdjustmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56122,7 +56279,7 @@ function readEquipmentUnavailableAdjustmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56181,7 +56338,7 @@ function readEquipmentUnavailableAdjustmentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EquipmentUnavailableAdjustmentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -56205,7 +56362,7 @@ function readEXBoundingPolygon(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXBoundingPolygon {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56246,7 +56403,7 @@ function readEXExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXExtent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56314,7 +56471,7 @@ function readEXExtentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXExtentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56384,7 +56541,7 @@ function readEXExtentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXExtentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56451,7 +56608,7 @@ function readEXGeographicBoundingBox(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXGeographicBoundingBox {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56499,7 +56656,7 @@ function readEXGeographicDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXGeographicDescription {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56538,7 +56695,7 @@ function readEXGeographicExtentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXGeographicExtentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56621,7 +56778,7 @@ function readEXSpatialTemporalExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXSpatialTemporalExtent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56660,7 +56817,7 @@ function readEXTemporalExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXTemporalExtent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56694,7 +56851,7 @@ function readEXTemporalExtentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXTemporalExtentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56774,7 +56931,7 @@ function readExtentOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ExtentOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56884,7 +57041,7 @@ function readExterior(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Exterior {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56918,7 +57075,7 @@ function readEXVerticalExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXVerticalExtent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -56958,7 +57115,7 @@ function readEXVerticalExtentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXVerticalExtentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57028,7 +57185,7 @@ function readEXVerticalExtentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.EXVerticalExtentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57067,7 +57224,7 @@ function readFace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Face {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57156,7 +57313,7 @@ function readFaceOrTopoSolidPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FaceOrTopoSolidPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57236,7 +57393,7 @@ function readFaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FaceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57324,7 +57481,7 @@ function readFeatureArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57781,7 +57938,7 @@ function readFeatureCollection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureCollection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57868,7 +58025,7 @@ function readFeatureLifetime(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureLifetime {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -57960,7 +58117,7 @@ function readFeatureMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -58469,7 +58626,7 @@ function readFeatureMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -58927,7 +59084,7 @@ function readFeatureMetadataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureMetadataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -58957,7 +59114,7 @@ function readFeatureProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -59466,7 +59623,7 @@ function readFeaturePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeaturePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -59974,7 +60131,7 @@ function readFeatureTimeSliceMetadataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FeatureTimeSliceMetadataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60004,7 +60161,7 @@ function readFile(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.File {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60062,7 +60219,7 @@ function readFileType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FileType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60119,7 +60276,7 @@ function readFinalApproachControlAltitude(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlAltitude {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60194,7 +60351,7 @@ function readFinalApproachControlAltitudePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlAltitudePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60222,7 +60379,7 @@ function readFinalApproachControlAltitudeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlAltitudeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60296,7 +60453,7 @@ function readFinalApproachControlAltitudeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlAltitudeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -60320,7 +60477,7 @@ function readFinalApproachControlPosition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlPosition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60398,7 +60555,7 @@ function readFinalApproachControlPositionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlPositionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60426,7 +60583,7 @@ function readFinalApproachControlPositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlPositionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60503,7 +60660,7 @@ function readFinalApproachControlPositionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachControlPositionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -60527,7 +60684,7 @@ function readFinalApproachProfile(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachProfile {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60605,7 +60762,7 @@ function readFinalApproachProfilePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachProfilePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60633,7 +60790,7 @@ function readFinalApproachProfileType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachProfileType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60710,7 +60867,7 @@ function readFinalApproachProfileTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachProfileTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -60734,7 +60891,7 @@ function readFinalApproachSegmentData(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachSegmentData {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60917,7 +61074,7 @@ function readFinalApproachSegmentDataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachSegmentDataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -60945,7 +61102,7 @@ function readFinalApproachSegmentDataType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachSegmentDataType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61127,7 +61284,7 @@ function readFinalApproachSegmentDataTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalApproachSegmentDataTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -61151,7 +61308,7 @@ function readFinalLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61207,7 +61364,7 @@ function readFinalLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61526,7 +61683,7 @@ function readFinalLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61554,7 +61711,7 @@ function readFinalLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61872,7 +62029,7 @@ function readFinalLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FinalLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -61896,7 +62053,7 @@ function readFireFightingService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FireFightingService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -61952,7 +62109,7 @@ function readFireFightingServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FireFightingServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62091,7 +62248,7 @@ function readFireFightingServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FireFightingServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62119,7 +62276,7 @@ function readFireFightingServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FireFightingServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62257,7 +62414,7 @@ function readFireFightingServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FireFightingServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -62281,7 +62438,7 @@ function readFlightCharacteristic(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightCharacteristic {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62354,7 +62511,7 @@ function readFlightCharacteristicPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightCharacteristicPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62382,7 +62539,7 @@ function readFlightCharacteristicType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightCharacteristicType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62454,7 +62611,7 @@ function readFlightCharacteristicTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightCharacteristicTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -62478,7 +62635,7 @@ function readFlightConditionCircumstance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCircumstance {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62531,7 +62688,7 @@ function readFlightConditionCircumstancePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCircumstancePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62559,7 +62716,7 @@ function readFlightConditionCircumstanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCircumstanceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62611,7 +62768,7 @@ function readFlightConditionCircumstanceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCircumstanceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -62635,7 +62792,7 @@ function readFlightConditionCombination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCombination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62704,7 +62861,7 @@ function readFlightConditionCombinationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCombinationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62732,7 +62889,7 @@ function readFlightConditionCombinationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCombinationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62800,7 +62957,7 @@ function readFlightConditionCombinationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionCombinationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -62824,7 +62981,7 @@ function readFlightConditionElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -62979,7 +63136,7 @@ function readFlightConditionElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionElementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63007,7 +63164,7 @@ function readFlightConditionElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionElementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63161,7 +63318,7 @@ function readFlightConditionElementTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightConditionElementTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -63185,7 +63342,7 @@ function readFlightInspectionTrajectory(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightInspectionTrajectory {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63253,7 +63410,7 @@ function readFlightInspectionTrajectoryPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightInspectionTrajectoryPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63281,7 +63438,7 @@ function readFlightInspectionTrajectoryType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightInspectionTrajectoryType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63348,7 +63505,7 @@ function readFlightInspectionTrajectoryTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightInspectionTrajectoryTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -63372,7 +63529,7 @@ function readFlightRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestriction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63428,7 +63585,7 @@ function readFlightRestrictionLevel(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionLevel {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63491,7 +63648,7 @@ function readFlightRestrictionLevelPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionLevelPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63519,7 +63676,7 @@ function readFlightRestrictionLevelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionLevelType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63581,7 +63738,7 @@ function readFlightRestrictionLevelTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionLevelTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -63605,7 +63762,7 @@ function readFlightRestrictionRoute(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionRoute {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63667,7 +63824,7 @@ function readFlightRestrictionRoutePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionRoutePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63695,7 +63852,7 @@ function readFlightRestrictionRouteType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionRouteType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63756,7 +63913,7 @@ function readFlightRestrictionRouteTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionRouteTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -63780,7 +63937,7 @@ function readFlightRestrictionTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63871,7 +64028,7 @@ function readFlightRestrictionTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63899,7 +64056,7 @@ function readFlightRestrictionTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -63989,7 +64146,7 @@ function readFlightRestrictionTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRestrictionTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -64013,7 +64170,7 @@ function readFlightRoutingElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRoutingElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64148,7 +64305,7 @@ function readFlightRoutingElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRoutingElementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64176,7 +64333,7 @@ function readFlightRoutingElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRoutingElementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64310,7 +64467,7 @@ function readFlightRoutingElementTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FlightRoutingElementTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -64334,7 +64491,7 @@ function readFloatingDockSite(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSite {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64390,7 +64547,7 @@ function readFloatingDockSitePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSitePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -64459,7 +64616,7 @@ function readFloatingDockSiteTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSiteTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64528,7 +64685,7 @@ function readFloatingDockSiteTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSiteTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64556,7 +64713,7 @@ function readFloatingDockSiteTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSiteTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64624,7 +64781,7 @@ function readFloatingDockSiteTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FloatingDockSiteTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -64648,7 +64805,7 @@ function readFormula(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Formula {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -64676,7 +64833,7 @@ function readFormulaCitation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FormulaCitation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64747,7 +64904,7 @@ function readFormulaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FormulaType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64783,7 +64940,7 @@ function readFuel(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Fuel {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64831,7 +64988,7 @@ function readFuelPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FuelPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64859,7 +65016,7 @@ function readFuelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FuelType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64906,7 +65063,7 @@ function readFuelTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.FuelTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -64930,7 +65087,7 @@ function readGangway(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Gangway {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -64986,7 +65143,7 @@ function readGangwayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GangwayPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -65055,7 +65212,7 @@ function readGangwayTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GangwayTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65139,7 +65296,7 @@ function readGangwayTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GangwayTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65167,7 +65324,7 @@ function readGangwayTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GangwayTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65250,7 +65407,7 @@ function readGangwayTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GangwayTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -65274,7 +65431,7 @@ function readGBAS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBAS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65330,7 +65487,7 @@ function readGBASPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -65399,7 +65556,7 @@ function readGBASService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65455,7 +65612,7 @@ function readGBASServicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASServicePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -65524,7 +65681,7 @@ function readGBASServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65661,7 +65818,7 @@ function readGBASServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65689,7 +65846,7 @@ function readGBASServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65825,7 +65982,7 @@ function readGBASServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -65849,7 +66006,7 @@ function readGBASTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65971,7 +66128,7 @@ function readGBASTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -65999,7 +66156,7 @@ function readGBASTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66120,7 +66277,7 @@ function readGBASTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GBASTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -66144,7 +66301,7 @@ function readGeneralConversionRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeneralConversionRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66215,7 +66372,7 @@ function readGeneralOperationParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeneralOperationParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66296,7 +66453,7 @@ function readGeneralTransformationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeneralTransformationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66367,7 +66524,7 @@ function readGenericMetaData(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GenericMetaData {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66398,7 +66555,7 @@ function readGenericMetaDataType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GenericMetaDataType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66428,7 +66585,7 @@ function readGenericNamePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GenericNamePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66468,7 +66625,7 @@ function readGeoBorder(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeoBorder {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66524,7 +66681,7 @@ function readGeoBorderTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeoBorderTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66603,7 +66760,7 @@ function readGeoBorderTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeoBorderTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66631,7 +66788,7 @@ function readGeoBorderTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeoBorderTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66709,7 +66866,7 @@ function readGeoBorderTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeoBorderTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -66733,7 +66890,7 @@ function readGeocentricCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeocentricCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66814,7 +66971,7 @@ function readGeocentricCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeocentricCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66885,7 +67042,7 @@ function readGeocentricCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeocentricCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -66965,7 +67122,7 @@ function readGeodesic(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Geodesic {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67025,7 +67182,7 @@ function readGeodesicString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodesicString {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67085,7 +67242,7 @@ function readGeodeticCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67211,7 +67368,7 @@ function readGeodeticCRSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticCRSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67281,7 +67438,7 @@ function readGeodeticCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67406,7 +67563,7 @@ function readGeodeticDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67518,7 +67675,7 @@ function readGeodeticDatumElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticDatumElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67589,7 +67746,7 @@ function readGeodeticDatumPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticDatumPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67659,7 +67816,7 @@ function readGeodeticDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticDatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67730,7 +67887,7 @@ function readGeodeticDatumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeodeticDatumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67841,7 +67998,7 @@ function readGeographicCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeographicCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67915,7 +68072,7 @@ function readGeographicCRSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeographicCRSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -67985,7 +68142,7 @@ function readGeographicCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeographicCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68056,7 +68213,7 @@ function readGeographicCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeographicCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68129,7 +68286,7 @@ function readGeometricComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometricComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68214,7 +68371,7 @@ function readGeometricPrimitivePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometricPrimitivePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68362,7 +68519,7 @@ function readGeometryArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometryArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68488,7 +68645,7 @@ function readGeometryMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometryMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68661,7 +68818,7 @@ function readGeometryMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometryMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68788,7 +68945,7 @@ function readGeometryPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GeometryPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -68960,7 +69117,7 @@ function readGlidepath(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Glidepath {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69016,7 +69173,7 @@ function readGlidepathTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GlidepathTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69171,7 +69328,7 @@ function readGlidepathTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GlidepathTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69199,7 +69356,7 @@ function readGlidepathTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GlidepathTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69353,7 +69510,7 @@ function readGlidepathTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GlidepathTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -69377,7 +69534,7 @@ function readGMObjectPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GMObjectPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69544,7 +69701,7 @@ function readGMPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GMPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69627,7 +69784,7 @@ function readGreenwichLongitude(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GreenwichLongitude {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -69653,7 +69810,7 @@ function readGrid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Grid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69746,7 +69903,7 @@ function readGridCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -69857,7 +70014,7 @@ function readGridDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70054,7 +70211,7 @@ function readGridEnvelopeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridEnvelopeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70080,7 +70237,7 @@ function readGridFunction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridFunction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70111,7 +70268,7 @@ function readGridFunctionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridFunctionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70141,7 +70298,7 @@ function readGridLengthTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridLengthTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -70168,7 +70325,7 @@ function readGridLimitsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GridLimitsType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70191,7 +70348,7 @@ function readGroundLightingAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundLightingAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70253,7 +70410,7 @@ function readGroundLightingAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundLightingAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70281,7 +70438,7 @@ function readGroundLightingAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundLightingAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70342,7 +70499,7 @@ function readGroundLightingAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundLightingAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -70366,7 +70523,7 @@ function readGroundLightSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundLightSystemPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -70435,7 +70592,7 @@ function readGroundTrafficControlService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundTrafficControlService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70491,7 +70648,7 @@ function readGroundTrafficControlServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundTrafficControlServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70643,7 +70800,7 @@ function readGroundTrafficControlServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundTrafficControlServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70671,7 +70828,7 @@ function readGroundTrafficControlServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundTrafficControlServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70822,7 +70979,7 @@ function readGroundTrafficControlServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GroundTrafficControlServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -70846,7 +71003,7 @@ function readGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Group {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70917,7 +71074,7 @@ function readGuidanceLine(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLine {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -70973,7 +71130,7 @@ function readGuidanceLineDirection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineDirection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71031,7 +71188,7 @@ function readGuidanceLineDirectionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineDirectionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71059,7 +71216,7 @@ function readGuidanceLineDirectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineDirectionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71116,7 +71273,7 @@ function readGuidanceLineDirectionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineDirectionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -71140,7 +71297,7 @@ function readGuidanceLineLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71196,7 +71353,7 @@ function readGuidanceLineLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71294,7 +71451,7 @@ function readGuidanceLineLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71322,7 +71479,7 @@ function readGuidanceLineLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71419,7 +71576,7 @@ function readGuidanceLineLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -71443,7 +71600,7 @@ function readGuidanceLineMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71499,7 +71656,7 @@ function readGuidanceLineMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71585,7 +71742,7 @@ function readGuidanceLineMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71613,7 +71770,7 @@ function readGuidanceLineMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71698,7 +71855,7 @@ function readGuidanceLineMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -71722,7 +71879,7 @@ function readGuidanceLinePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLinePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -71791,7 +71948,7 @@ function readGuidanceLineTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71912,7 +72069,7 @@ function readGuidanceLineTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -71940,7 +72097,7 @@ function readGuidanceLineTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72060,7 +72217,7 @@ function readGuidanceLineTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.GuidanceLineTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -72084,7 +72241,7 @@ function readHistory(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.History {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72509,7 +72666,7 @@ function readHoldingAssessment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingAssessment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72565,7 +72722,7 @@ function readHoldingAssessmentTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingAssessmentTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72696,7 +72853,7 @@ function readHoldingAssessmentTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingAssessmentTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72724,7 +72881,7 @@ function readHoldingAssessmentTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingAssessmentTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72854,7 +73011,7 @@ function readHoldingAssessmentTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingAssessmentTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -72878,7 +73035,7 @@ function readHoldingPattern(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPattern {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72934,7 +73091,7 @@ function readHoldingPatternDistance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDistance {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -72982,7 +73139,7 @@ function readHoldingPatternDistancePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDistancePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73010,7 +73167,7 @@ function readHoldingPatternDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDistanceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73057,7 +73214,7 @@ function readHoldingPatternDistanceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDistanceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -73081,7 +73238,7 @@ function readHoldingPatternDuration(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDuration {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73129,7 +73286,7 @@ function readHoldingPatternDurationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDurationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73157,7 +73314,7 @@ function readHoldingPatternDurationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDurationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73204,7 +73361,7 @@ function readHoldingPatternDurationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternDurationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -73228,7 +73385,7 @@ function readHoldingPatternPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -73297,7 +73454,7 @@ function readHoldingPatternTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73452,7 +73609,7 @@ function readHoldingPatternTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73480,7 +73637,7 @@ function readHoldingPatternTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73634,7 +73791,7 @@ function readHoldingPatternTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingPatternTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -73658,7 +73815,7 @@ function readHoldingUse(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingUse {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73726,7 +73883,7 @@ function readHoldingUsePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingUsePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73754,7 +73911,7 @@ function readHoldingUseType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingUseType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73821,7 +73978,7 @@ function readHoldingUseTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.HoldingUseTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -73845,7 +74002,7 @@ function readIdentifier(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Identifier {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -73871,7 +74028,7 @@ function readImageCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -73987,7 +74144,7 @@ function readImageCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74058,7 +74215,7 @@ function readImageCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74173,7 +74330,7 @@ function readImageDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74262,7 +74419,7 @@ function readImageDatumElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageDatumElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74333,7 +74490,7 @@ function readImageDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageDatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74404,7 +74561,7 @@ function readImageDatumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ImageDatumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74492,7 +74649,7 @@ function readIncludesParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IncludesParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74573,7 +74730,7 @@ function readIncludesSingleCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IncludesSingleCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74675,7 +74832,7 @@ function readIncludesValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IncludesValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74709,7 +74866,7 @@ function readIndirectEntry(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IndirectEntry {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74733,7 +74890,7 @@ function readInformationService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -74789,7 +74946,7 @@ function readInformationServicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationServicePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -74858,7 +75015,7 @@ function readInformationServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75063,7 +75220,7 @@ function readInformationServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75091,7 +75248,7 @@ function readInformationServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75295,7 +75452,7 @@ function readInformationServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InformationServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -75319,7 +75476,7 @@ function readInitialLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InitialLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75375,7 +75532,7 @@ function readInitialLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InitialLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75622,7 +75779,7 @@ function readInitialLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InitialLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75650,7 +75807,7 @@ function readInitialLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InitialLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75896,7 +76053,7 @@ function readInitialLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InitialLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -75920,7 +76077,7 @@ function readInstrumentApproachProcedure(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedure {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -75976,7 +76133,7 @@ function readInstrumentApproachProcedurePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedurePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -76045,7 +76202,7 @@ function readInstrumentApproachProcedureTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedureTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76287,7 +76444,7 @@ function readInstrumentApproachProcedureTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedureTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76315,7 +76472,7 @@ function readInstrumentApproachProcedureTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedureTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76556,7 +76713,7 @@ function readInstrumentApproachProcedureTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.InstrumentApproachProcedureTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -76580,7 +76737,7 @@ function readIntegerPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntegerPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76610,7 +76767,7 @@ function readInterior(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Interior {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76644,7 +76801,7 @@ function readIntermediateLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntermediateLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76700,7 +76857,7 @@ function readIntermediateLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntermediateLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76947,7 +77104,7 @@ function readIntermediateLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntermediateLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -76975,7 +77132,7 @@ function readIntermediateLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntermediateLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77221,7 +77378,7 @@ function readIntermediateLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.IntermediateLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -77245,7 +77402,7 @@ function readKnotPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.KnotPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77268,7 +77425,7 @@ function readKnotType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.KnotType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77297,7 +77454,7 @@ function readLandingTakeoffAreaCollection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LandingTakeoffAreaCollection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77354,7 +77511,7 @@ function readLandingTakeoffAreaCollectionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LandingTakeoffAreaCollectionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77382,7 +77539,7 @@ function readLandingTakeoffAreaCollectionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LandingTakeoffAreaCollectionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77438,7 +77595,7 @@ function readLandingTakeoffAreaCollectionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LandingTakeoffAreaCollectionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -77462,7 +77619,7 @@ function readLanguageCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LanguageCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -77496,7 +77653,7 @@ function readLanguageCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LanguageCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77526,7 +77683,7 @@ function readLength(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Length {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -77552,7 +77709,7 @@ function readLengthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LengthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -77577,7 +77734,7 @@ function readLengthTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LengthTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -77604,7 +77761,7 @@ function readLightActivation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightActivation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77662,7 +77819,7 @@ function readLightActivationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightActivationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77690,7 +77847,7 @@ function readLightActivationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightActivationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77747,7 +77904,7 @@ function readLightActivationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightActivationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -77771,7 +77928,7 @@ function readLightElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77856,7 +78013,7 @@ function readLightElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77884,7 +78041,7 @@ function readLightElementStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77946,7 +78103,7 @@ function readLightElementStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -77974,7 +78131,7 @@ function readLightElementStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78035,7 +78192,7 @@ function readLightElementStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -78059,7 +78216,7 @@ function readLightElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78143,7 +78300,7 @@ function readLightElementTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightElementTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -78167,7 +78324,7 @@ function readLightGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78237,7 +78394,7 @@ function readLightGroupPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightGroupPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78265,7 +78422,7 @@ function readLightGroupType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightGroupType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78334,7 +78491,7 @@ function readLightGroupTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LightGroupTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -78358,7 +78515,7 @@ function readLILineage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LILineage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78419,7 +78576,7 @@ function readLILineagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LILineagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78489,7 +78646,7 @@ function readLILineageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LILineageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78549,7 +78706,7 @@ function readLinearCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78622,7 +78779,7 @@ function readLinearCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78693,7 +78850,7 @@ function readLinearCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78763,7 +78920,7 @@ function readLinearCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78834,7 +78991,7 @@ function readLinearCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -78906,7 +79063,7 @@ function readLinearRing(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinearRing {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79008,7 +79165,7 @@ function readLineString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LineString {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79110,7 +79267,7 @@ function readLineStringSegment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LineStringSegment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79178,7 +79335,7 @@ function readLineStringSegmentArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LineStringSegmentArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79205,7 +79362,7 @@ function readLineStringSegmentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LineStringSegmentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79272,7 +79429,7 @@ function readLinguisticNote(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinguisticNote {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79313,7 +79470,7 @@ function readLinguisticNotePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinguisticNotePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79341,7 +79498,7 @@ function readLinguisticNoteType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinguisticNoteType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79381,7 +79538,7 @@ function readLinguisticNoteTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LinguisticNoteTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -79405,7 +79562,7 @@ function readLIProcessStep(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LIProcessStep {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79485,7 +79642,7 @@ function readLIProcessStepPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LIProcessStepPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79555,7 +79712,7 @@ function readLIProcessStepType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LIProcessStepType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79634,7 +79791,7 @@ function readLISource(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LISource {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79710,7 +79867,7 @@ function readLISourcePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LISourcePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79780,7 +79937,7 @@ function readLISourceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LISourceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79855,7 +80012,7 @@ function readLocalisedCharacterString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalisedCharacterString {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["id", "locale"], true, options);
@@ -79888,7 +80045,7 @@ function readLocalisedCharacterStringPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalisedCharacterStringPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -79958,7 +80115,7 @@ function readLocalisedCharacterStringPropertyTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalisedCharacterStringPropertyTypeTyped {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80030,7 +80187,7 @@ function readLocalisedCharacterStringType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalisedCharacterStringType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["id", "locale"], true, options);
@@ -80062,7 +80219,7 @@ function readLocalizer(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Localizer {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80118,7 +80275,7 @@ function readLocalizerTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalizerTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80288,7 +80445,7 @@ function readLocalizerTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalizerTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80316,7 +80473,7 @@ function readLocalizerTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalizerTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80485,7 +80642,7 @@ function readLocalizerTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalizerTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -80509,7 +80666,7 @@ function readLocalName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocalName {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -80537,7 +80694,7 @@ function readLocation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Location {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80720,7 +80877,7 @@ function readLocationKeyWord(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocationKeyWord {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -80748,7 +80905,7 @@ function readLocationName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocationName {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -80776,7 +80933,7 @@ function readLocationReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocationReference {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -80846,7 +81003,7 @@ function readLocationString(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.LocationString {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -80914,7 +81071,7 @@ function readManoeuvringAreaAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -80988,7 +81145,7 @@ function readManoeuvringAreaAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81016,7 +81173,7 @@ function readManoeuvringAreaAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81089,7 +81246,7 @@ function readManoeuvringAreaAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -81113,7 +81270,7 @@ function readManoeuvringAreaUsage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaUsage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81183,7 +81340,7 @@ function readManoeuvringAreaUsagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaUsagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81211,7 +81368,7 @@ function readManoeuvringAreaUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaUsageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81280,7 +81437,7 @@ function readManoeuvringAreaUsageTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ManoeuvringAreaUsageTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -81304,7 +81461,7 @@ function readMappingRule(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MappingRule {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -81372,7 +81529,7 @@ function readMappingRuleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MappingRuleType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81402,7 +81559,7 @@ function readMarkerBeacon(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeacon {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81458,7 +81615,7 @@ function readMarkerBeaconPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeaconPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -81527,7 +81684,7 @@ function readMarkerBeaconTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeaconTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81672,7 +81829,7 @@ function readMarkerBeaconTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeaconTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81700,7 +81857,7 @@ function readMarkerBeaconTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeaconTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81844,7 +82001,7 @@ function readMarkerBeaconTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkerBeaconTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -81868,7 +82025,7 @@ function readMarkingBuoy(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingBuoy {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -81924,7 +82081,7 @@ function readMarkingBuoyTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingBuoyTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82013,7 +82170,7 @@ function readMarkingBuoyTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingBuoyTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82041,7 +82198,7 @@ function readMarkingBuoyTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingBuoyTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82129,7 +82286,7 @@ function readMarkingBuoyTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingBuoyTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -82153,7 +82310,7 @@ function readMarkingElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82221,7 +82378,7 @@ function readMarkingElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingElementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82249,7 +82406,7 @@ function readMarkingElementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingElementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82316,7 +82473,7 @@ function readMarkingElementTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MarkingElementTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -82340,7 +82497,7 @@ function readMaximalComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MaximalComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82411,7 +82568,7 @@ function readMDAggregateInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDAggregateInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82460,7 +82617,7 @@ function readMDAggregateInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDAggregateInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82530,7 +82687,7 @@ function readMDAggregateInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDAggregateInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82578,7 +82735,7 @@ function readMDApplicationSchemaInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDApplicationSchemaInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82682,7 +82839,7 @@ function readMDApplicationSchemaInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDApplicationSchemaInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82752,7 +82909,7 @@ function readMDApplicationSchemaInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDApplicationSchemaInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82855,7 +83012,7 @@ function readMDBand(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDBand {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -82947,7 +83104,7 @@ function readMDBrowseGraphic(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDBrowseGraphic {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83024,7 +83181,7 @@ function readMDBrowseGraphicPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDBrowseGraphicPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83094,7 +83251,7 @@ function readMDBrowseGraphicType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDBrowseGraphicType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83170,7 +83327,7 @@ function readMDCellGeometryCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCellGeometryCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -83204,7 +83361,7 @@ function readMDCellGeometryCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCellGeometryCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83234,7 +83391,7 @@ function readMDCharacterSetCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCharacterSetCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -83268,7 +83425,7 @@ function readMDCharacterSetCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCharacterSetCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83298,7 +83455,7 @@ function readMDClassificationCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDClassificationCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -83332,7 +83489,7 @@ function readMDClassificationCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDClassificationCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83362,7 +83519,7 @@ function readMDConstraints(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDConstraints {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83408,7 +83565,7 @@ function readMDConstraintsPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDConstraintsPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83491,7 +83648,7 @@ function readMDContentInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDContentInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83574,7 +83731,7 @@ function readMDCoverageContentTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCoverageContentTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -83608,7 +83765,7 @@ function readMDCoverageContentTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCoverageContentTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83638,7 +83795,7 @@ function readMDCoverageDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDCoverageDescription {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83682,7 +83839,7 @@ function readMDDataIdentification(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDataIdentification {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83904,7 +84061,7 @@ function readMDDatatypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDatatypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -83938,7 +84095,7 @@ function readMDDatatypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDatatypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -83968,7 +84125,7 @@ function readMDDigitalTransferOptions(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDigitalTransferOptions {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84032,7 +84189,7 @@ function readMDDigitalTransferOptionsPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDigitalTransferOptionsPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84102,7 +84259,7 @@ function readMDDigitalTransferOptionsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDigitalTransferOptionsType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84165,7 +84322,7 @@ function readMDDimension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDimension {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84207,7 +84364,7 @@ function readMDDimensionNameTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDimensionNameTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -84241,7 +84398,7 @@ function readMDDimensionNameTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDimensionNameTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84271,7 +84428,7 @@ function readMDDimensionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDimensionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84341,7 +84498,7 @@ function readMDDimensionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDimensionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84382,7 +84539,7 @@ function readMDDistribution(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistribution {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84434,7 +84591,7 @@ function readMDDistributionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84504,7 +84661,7 @@ function readMDDistributionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84555,7 +84712,7 @@ function readMDDistributionUnits(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributionUnits {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -84589,7 +84746,7 @@ function readMDDistributor(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributor {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84644,7 +84801,7 @@ function readMDDistributorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84714,7 +84871,7 @@ function readMDDistributorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDDistributorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84768,7 +84925,7 @@ function readMDExtendedElementInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDExtendedElementInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -84951,7 +85108,7 @@ function readMDExtendedElementInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDExtendedElementInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85021,7 +85178,7 @@ function readMDExtendedElementInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDExtendedElementInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85203,7 +85360,7 @@ function readMDFeatureCatalogueDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDFeatureCatalogueDescription {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85269,7 +85426,7 @@ function readMDFormat(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDFormat {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85383,7 +85540,7 @@ function readMDFormatPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDFormatPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85453,7 +85610,7 @@ function readMDFormatType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDFormatType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85566,7 +85723,7 @@ function readMDGeometricObjects(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeometricObjects {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85605,7 +85762,7 @@ function readMDGeometricObjectsPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeometricObjectsPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85675,7 +85832,7 @@ function readMDGeometricObjectsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeometricObjectsType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85713,7 +85870,7 @@ function readMDGeometricObjectTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeometricObjectTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -85747,7 +85904,7 @@ function readMDGeometricObjectTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeometricObjectTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85777,7 +85934,7 @@ function readMDGeorectified(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeorectified {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85889,7 +86046,7 @@ function readMDGeoreferenceable(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGeoreferenceable {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -85968,7 +86125,7 @@ function readMDGridSpatialRepresentation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDGridSpatialRepresentation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86015,7 +86172,7 @@ function readMDIdentificationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDIdentificationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86095,7 +86252,7 @@ function readMDIdentifier(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDIdentifier {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86145,7 +86302,7 @@ function readMDIdentifierPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDIdentifierPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86225,7 +86382,7 @@ function readMDImageDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDImageDescription {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86329,7 +86486,7 @@ function readMDImagingConditionCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDImagingConditionCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -86363,7 +86520,7 @@ function readMDImagingConditionCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDImagingConditionCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86393,7 +86550,7 @@ function readMDKeywords(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDKeywords {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86447,7 +86604,7 @@ function readMDKeywordsPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDKeywordsPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86517,7 +86674,7 @@ function readMDKeywordsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDKeywordsType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86570,7 +86727,7 @@ function readMDKeywordTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDKeywordTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -86604,7 +86761,7 @@ function readMDKeywordTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDKeywordTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86634,7 +86791,7 @@ function readMDLegalConstraints(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDLegalConstraints {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86709,7 +86866,7 @@ function readMDMaintenanceFrequencyCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMaintenanceFrequencyCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -86743,7 +86900,7 @@ function readMDMaintenanceFrequencyCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMaintenanceFrequencyCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86773,7 +86930,7 @@ function readMDMaintenanceInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMaintenanceInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86853,7 +87010,7 @@ function readMDMaintenanceInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMaintenanceInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -86923,7 +87080,7 @@ function readMDMaintenanceInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMaintenanceInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87002,7 +87159,7 @@ function readMDMedium(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMedium {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87089,7 +87246,7 @@ function readMDMediumFormatCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumFormatCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -87123,7 +87280,7 @@ function readMDMediumFormatCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumFormatCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87153,7 +87310,7 @@ function readMDMediumNameCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumNameCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -87187,7 +87344,7 @@ function readMDMediumNameCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumNameCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87217,7 +87374,7 @@ function readMDMediumPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87287,7 +87444,7 @@ function readMDMediumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMediumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87373,7 +87530,7 @@ function readMDMetadata(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadata {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87672,7 +87829,7 @@ function readMDMetadataExtensionInformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadataExtensionInformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87715,7 +87872,7 @@ function readMDMetadataExtensionInformationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadataExtensionInformationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87785,7 +87942,7 @@ function readMDMetadataExtensionInformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadataExtensionInformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87827,7 +87984,7 @@ function readMDMetadataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -87897,7 +88054,7 @@ function readMDMetadataType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDMetadataType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88195,7 +88352,7 @@ function readMDObligationCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDObligationCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -88218,7 +88375,7 @@ function readMDObligationCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDObligationCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88248,7 +88405,7 @@ function readMDPixelOrientationCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDPixelOrientationCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -88271,7 +88428,7 @@ function readMDPixelOrientationCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDPixelOrientationCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88301,7 +88458,7 @@ function readMDPortrayalCatalogueReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDPortrayalCatalogueReference {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88337,7 +88494,7 @@ function readMDPortrayalCatalogueReferencePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDPortrayalCatalogueReferencePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88407,7 +88564,7 @@ function readMDPortrayalCatalogueReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDPortrayalCatalogueReferenceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88442,7 +88599,7 @@ function readMDProgressCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDProgressCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -88476,7 +88633,7 @@ function readMDProgressCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDProgressCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88506,7 +88663,7 @@ function readMDRangeDimension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRangeDimension {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88558,7 +88715,7 @@ function readMDRangeDimensionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRangeDimensionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88638,7 +88795,7 @@ function readMDReferenceSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDReferenceSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88674,7 +88831,7 @@ function readMDReferenceSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDReferenceSystemPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88744,7 +88901,7 @@ function readMDReferenceSystemType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDReferenceSystemType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88779,7 +88936,7 @@ function readMDRepresentativeFraction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRepresentativeFraction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88813,7 +88970,7 @@ function readMDRepresentativeFractionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRepresentativeFractionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88883,7 +89040,7 @@ function readMDRepresentativeFractionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRepresentativeFractionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88916,7 +89073,7 @@ function readMDResolution(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDResolution {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88947,7 +89104,7 @@ function readMDResolutionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDResolutionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -88977,7 +89134,7 @@ function readMDResolutionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDResolutionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89007,7 +89164,7 @@ function readMDRestrictionCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRestrictionCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -89041,7 +89198,7 @@ function readMDRestrictionCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDRestrictionCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89071,7 +89228,7 @@ function readMDScopeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDScopeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -89105,7 +89262,7 @@ function readMDScopeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDScopeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89135,7 +89292,7 @@ function readMDScopeDescription(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDScopeDescription {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89248,7 +89405,7 @@ function readMDScopeDescriptionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDScopeDescriptionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89278,7 +89435,7 @@ function readMDScopeDescriptionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDScopeDescriptionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89390,7 +89547,7 @@ function readMDSecurityConstraints(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDSecurityConstraints {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89487,7 +89644,7 @@ function readMDServiceIdentification(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDServiceIdentification {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89629,7 +89786,7 @@ function readMDSpatialRepresentationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDSpatialRepresentationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89715,7 +89872,7 @@ function readMDSpatialRepresentationTypeCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDSpatialRepresentationTypeCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -89749,7 +89906,7 @@ function readMDSpatialRepresentationTypeCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDSpatialRepresentationTypeCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89779,7 +89936,7 @@ function readMDStandardOrderProcess(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDStandardOrderProcess {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89863,7 +90020,7 @@ function readMDStandardOrderProcessPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDStandardOrderProcessPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -89933,7 +90090,7 @@ function readMDStandardOrderProcessType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDStandardOrderProcessType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90016,7 +90173,7 @@ function readMDTopicCategoryCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDTopicCategoryCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -90039,7 +90196,7 @@ function readMDTopicCategoryCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDTopicCategoryCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90069,7 +90226,7 @@ function readMDTopologyLevelCode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDTopologyLevelCode {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeList", "codeListValue", "codeSpace"], true, options);
@@ -90103,7 +90260,7 @@ function readMDTopologyLevelCodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDTopologyLevelCodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90133,7 +90290,7 @@ function readMDUsage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDUsage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90204,7 +90361,7 @@ function readMDUsagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDUsagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90274,7 +90431,7 @@ function readMDUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDUsageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90344,7 +90501,7 @@ function readMDVectorSpatialRepresentation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MDVectorSpatialRepresentation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90387,7 +90544,7 @@ function readMeasure(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Measure {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -90413,7 +90570,7 @@ function readMeasureElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeasureElement {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -90439,7 +90596,7 @@ function readMeasureListType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeasureListType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -90464,7 +90621,7 @@ function readMeasurePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeasurePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90513,7 +90670,7 @@ function readMeasureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeasureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -90538,7 +90695,7 @@ function readMeasureTypeDefault(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeasureTypeDefault {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -90568,7 +90725,7 @@ function readMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Member {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90644,7 +90801,7 @@ function readMemberName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MemberName {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90692,7 +90849,7 @@ function readMemberNamePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MemberNamePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90762,7 +90919,7 @@ function readMemberNameType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MemberNameType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -90809,7 +90966,7 @@ function readMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Members {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92077,7 +92234,7 @@ function readMessageMetadataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MessageMetadataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92107,7 +92264,7 @@ function readMetaDataProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MetaDataProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92183,7 +92340,7 @@ function readMetaDataPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MetaDataPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92258,7 +92415,7 @@ function readMeteorology(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Meteorology {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92326,7 +92483,7 @@ function readMeteorologyPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeteorologyPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92354,7 +92511,7 @@ function readMeteorologyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeteorologyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92421,7 +92578,7 @@ function readMeteorologyTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MeteorologyTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -92445,7 +92602,7 @@ function readMethod(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Method {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92516,7 +92673,7 @@ function readMethodFormula(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MethodFormula {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -92544,7 +92701,7 @@ function readMinima(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Minima {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92671,7 +92828,7 @@ function readMinimaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimaPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92699,7 +92856,7 @@ function readMinimaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimaType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92825,7 +92982,7 @@ function readMinimaTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimaTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -92849,7 +93006,7 @@ function readMinimumAltitudeArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -92905,7 +93062,7 @@ function readMinimumAltitudeAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -92974,7 +93131,7 @@ function readMinimumAltitudeAreaSector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaSector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93054,7 +93211,7 @@ function readMinimumAltitudeAreaSectorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaSectorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93082,7 +93239,7 @@ function readMinimumAltitudeAreaSectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaSectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93161,7 +93318,7 @@ function readMinimumAltitudeAreaSectorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaSectorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -93185,7 +93342,7 @@ function readMinimumAltitudeAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93317,7 +93474,7 @@ function readMinimumAltitudeAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93345,7 +93502,7 @@ function readMinimumAltitudeAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93476,7 +93633,7 @@ function readMinimumAltitudeAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MinimumAltitudeAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -93500,7 +93657,7 @@ function readMissedApproachGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93558,7 +93715,7 @@ function readMissedApproachGroupPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachGroupPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93586,7 +93743,7 @@ function readMissedApproachGroupType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachGroupType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93643,7 +93800,7 @@ function readMissedApproachGroupTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachGroupTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -93667,7 +93824,7 @@ function readMissedApproachLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93723,7 +93880,7 @@ function readMissedApproachLegTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachLegTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -93992,7 +94149,7 @@ function readMissedApproachLegTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachLegTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94020,7 +94177,7 @@ function readMissedApproachLegTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachLegTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94288,7 +94445,7 @@ function readMissedApproachLegTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MissedApproachLegTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -94312,7 +94469,7 @@ function readMovingObjectStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MovingObjectStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94536,7 +94693,7 @@ function readMultiCenterLineOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCenterLineOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94612,7 +94769,7 @@ function readMultiCenterOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCenterOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94688,7 +94845,7 @@ function readMultiCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94764,7 +94921,7 @@ function readMultiCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94856,7 +95013,7 @@ function readMultiCurveCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCurveCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -94967,7 +95124,7 @@ function readMultiCurveDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCurveDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95164,7 +95321,7 @@ function readMultiCurveProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCurveProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95240,7 +95397,7 @@ function readMultiCurveType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiCurveType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95331,7 +95488,7 @@ function readMultiEdgeOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiEdgeOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95407,7 +95564,7 @@ function readMultiExtentOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiExtentOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95483,7 +95640,7 @@ function readMultiGeometry(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiGeometry {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95575,7 +95732,7 @@ function readMultiGeometryProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiGeometryProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95670,7 +95827,7 @@ function readMultiLocation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiLocation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95746,7 +95903,7 @@ function readMultiplicity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Multiplicity {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95782,7 +95939,7 @@ function readMultiplicityRange(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiplicityRange {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95819,7 +95976,7 @@ function readMultiplicityRangePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiplicityRangePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95889,7 +96046,7 @@ function readMultiplicityRangeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiplicityRangeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -95925,7 +96082,7 @@ function readMultiPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96017,7 +96174,7 @@ function readMultiPointCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPointCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96128,7 +96285,7 @@ function readMultiPointDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPointDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96325,7 +96482,7 @@ function readMultiPointProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPointProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96401,7 +96558,7 @@ function readMultiPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96492,7 +96649,7 @@ function readMultiPosition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiPosition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96568,7 +96725,7 @@ function readMultiSolid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSolid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96660,7 +96817,7 @@ function readMultiSolidCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSolidCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96771,7 +96928,7 @@ function readMultiSolidDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSolidDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -96968,7 +97125,7 @@ function readMultiSolidProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSolidProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97044,7 +97201,7 @@ function readMultiSolidType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSolidType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97135,7 +97292,7 @@ function readMultiSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97227,7 +97384,7 @@ function readMultiSurfaceCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSurfaceCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97338,7 +97495,7 @@ function readMultiSurfaceDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSurfaceDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97535,7 +97692,7 @@ function readMultiSurfaceProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSurfaceProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97611,7 +97768,7 @@ function readMultiSurfaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.MultiSurfaceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97702,7 +97859,7 @@ function readName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Name {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -97730,7 +97887,7 @@ function readNavaid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Navaid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97786,7 +97943,7 @@ function readNavaidComponent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidComponent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97849,7 +98006,7 @@ function readNavaidComponentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidComponentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97877,7 +98034,7 @@ function readNavaidComponentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidComponentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -97939,7 +98096,7 @@ function readNavaidComponentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidComponentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -97963,7 +98120,7 @@ function readNavaidEquipmentDistance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentDistance {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98016,7 +98173,7 @@ function readNavaidEquipmentDistancePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentDistancePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98044,7 +98201,7 @@ function readNavaidEquipmentDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentDistanceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98096,7 +98253,7 @@ function readNavaidEquipmentDistanceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentDistanceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -98120,7 +98277,7 @@ function readNavaidEquipmentMonitoring(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentMonitoring {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98182,7 +98339,7 @@ function readNavaidEquipmentMonitoringPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentMonitoringPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98210,7 +98367,7 @@ function readNavaidEquipmentMonitoringType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentMonitoringType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98271,7 +98428,7 @@ function readNavaidEquipmentMonitoringTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentMonitoringTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -98295,7 +98452,7 @@ function readNavaidEquipmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidEquipmentPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -98364,7 +98521,7 @@ function readNavaidOperationalStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidOperationalStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98431,7 +98588,7 @@ function readNavaidOperationalStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidOperationalStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98459,7 +98616,7 @@ function readNavaidOperationalStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidOperationalStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98525,7 +98682,7 @@ function readNavaidOperationalStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidOperationalStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -98549,7 +98706,7 @@ function readNavaidPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -98618,7 +98775,7 @@ function readNavaidTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98767,7 +98924,7 @@ function readNavaidTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98795,7 +98952,7 @@ function readNavaidTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -98943,7 +99100,7 @@ function readNavaidTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavaidTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -98967,7 +99124,7 @@ function readNavigationArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99023,7 +99180,7 @@ function readNavigationAreaRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaRestriction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99079,7 +99236,7 @@ function readNavigationAreaRestrictionTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaRestrictionTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99165,7 +99322,7 @@ function readNavigationAreaRestrictionTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaRestrictionTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99193,7 +99350,7 @@ function readNavigationAreaRestrictionTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaRestrictionTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99278,7 +99435,7 @@ function readNavigationAreaRestrictionTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaRestrictionTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -99302,7 +99459,7 @@ function readNavigationAreaSector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaSector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99369,7 +99526,7 @@ function readNavigationAreaSectorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaSectorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99397,7 +99554,7 @@ function readNavigationAreaSectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaSectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99463,7 +99620,7 @@ function readNavigationAreaSectorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaSectorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -99487,7 +99644,7 @@ function readNavigationAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99608,7 +99765,7 @@ function readNavigationAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99636,7 +99793,7 @@ function readNavigationAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99756,7 +99913,7 @@ function readNavigationAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NavigationAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -99780,7 +99937,7 @@ function readNDB(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NDB {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99836,7 +99993,7 @@ function readNDBTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NDBTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -99976,7 +100133,7 @@ function readNDBTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NDBTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100004,7 +100161,7 @@ function readNDBTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NDBTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100143,7 +100300,7 @@ function readNDBTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NDBTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -100167,7 +100324,7 @@ function readNitrogen(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Nitrogen {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100215,7 +100372,7 @@ function readNitrogenPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NitrogenPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100243,7 +100400,7 @@ function readNitrogenType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NitrogenType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100290,7 +100447,7 @@ function readNitrogenTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NitrogenTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -100314,7 +100471,7 @@ function readNode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Node {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100391,7 +100548,7 @@ function readNodeOrEdgePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NodeOrEdgePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100471,7 +100628,7 @@ function readNodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100546,7 +100703,7 @@ function readNodeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NodeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100622,7 +100779,7 @@ function readNonMovementArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NonMovementArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100678,7 +100835,7 @@ function readNonMovementAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NonMovementAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100752,7 +100909,7 @@ function readNonMovementAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NonMovementAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100780,7 +100937,7 @@ function readNonMovementAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NonMovementAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100853,7 +101010,7 @@ function readNonMovementAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NonMovementAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -100877,7 +101034,7 @@ function readNoNumberType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NoNumberType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -100904,7 +101061,7 @@ function readNoSequenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NoSequenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -100931,7 +101088,7 @@ function readNote(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Note {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -100984,7 +101141,7 @@ function readNotePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NotePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101012,7 +101169,7 @@ function readNoteType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NoteType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101064,7 +101221,7 @@ function readNoteTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.NoteTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -101088,7 +101245,7 @@ function readNull(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Null {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
@@ -101111,7 +101268,7 @@ function readObjectReferencePropertyTypeDefault(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObjectReferencePropertyTypeDefault {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "uuidref", N801], false, options);
@@ -101180,7 +101337,7 @@ function readObliqueCartesianCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObliqueCartesianCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101253,7 +101410,7 @@ function readObliqueCartesianCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObliqueCartesianCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101323,7 +101480,7 @@ function readObliqueCartesianCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObliqueCartesianCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101394,7 +101551,7 @@ function readObliqueCartesianCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObliqueCartesianCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101466,7 +101623,7 @@ function readObservation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Observation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101567,7 +101724,7 @@ function readObstacleArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101623,7 +101780,7 @@ function readObstacleAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101724,7 +101881,7 @@ function readObstacleAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101752,7 +101909,7 @@ function readObstacleAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101852,7 +102009,7 @@ function readObstacleAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -101876,7 +102033,7 @@ function readObstacleAssessmentSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAssessmentSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -101983,7 +102140,7 @@ function readObstacleAssessmentSurfacePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAssessmentSurfacePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102011,7 +102168,7 @@ function readObstacleAssessmentSurfaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAssessmentSurfaceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102117,7 +102274,7 @@ function readObstacleAssessmentSurfaceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstacleAssessmentSurfaceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -102141,7 +102298,7 @@ function readObstaclePlacement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstaclePlacement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102204,7 +102361,7 @@ function readObstaclePlacementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstaclePlacementPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102232,7 +102389,7 @@ function readObstaclePlacementType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstaclePlacementType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102294,7 +102451,7 @@ function readObstaclePlacementTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstaclePlacementTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -102318,7 +102475,7 @@ function readObstruction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Obstruction {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102410,7 +102567,7 @@ function readObstructionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstructionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102438,7 +102595,7 @@ function readObstructionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstructionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102529,7 +102686,7 @@ function readObstructionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ObstructionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -102553,7 +102710,7 @@ function readOffsetCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OffsetCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102600,7 +102757,7 @@ function readOil(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Oil {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102648,7 +102805,7 @@ function readOilPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OilPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102676,7 +102833,7 @@ function readOilType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OilType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102723,7 +102880,7 @@ function readOilTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OilTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -102747,7 +102904,7 @@ function readOnlineContact(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OnlineContact {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102824,7 +102981,7 @@ function readOnlineContactPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OnlineContactPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102852,7 +103009,7 @@ function readOnlineContactType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OnlineContactType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -102928,7 +103085,7 @@ function readOnlineContactTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OnlineContactTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -102952,7 +103109,7 @@ function readOperationMethod(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationMethod {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103058,7 +103215,7 @@ function readOperationMethodRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationMethodRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103129,7 +103286,7 @@ function readOperationMethodType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationMethodType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103234,7 +103391,7 @@ function readOperationParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103305,7 +103462,7 @@ function readOperationParameterElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103366,7 +103523,7 @@ function readOperationParameterGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103450,7 +103607,7 @@ function readOperationParameterGroupRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterGroupRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103521,7 +103678,7 @@ function readOperationParameterGroupType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterGroupType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103604,7 +103761,7 @@ function readOperationParameterRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103675,7 +103832,7 @@ function readOperationParameterType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationParameterType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103735,7 +103892,7 @@ function readOperationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OperationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103816,7 +103973,7 @@ function readOrganisationAuthority(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthority {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103872,7 +104029,7 @@ function readOrganisationAuthorityAssociation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityAssociation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103925,7 +104082,7 @@ function readOrganisationAuthorityAssociationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityAssociationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -103953,7 +104110,7 @@ function readOrganisationAuthorityAssociationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityAssociationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104005,7 +104162,7 @@ function readOrganisationAuthorityAssociationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityAssociationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -104029,7 +104186,7 @@ function readOrganisationAuthorityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -104098,7 +104255,7 @@ function readOrganisationAuthorityTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104196,7 +104353,7 @@ function readOrganisationAuthorityTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104224,7 +104381,7 @@ function readOrganisationAuthorityTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104321,7 +104478,7 @@ function readOrganisationAuthorityTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrganisationAuthorityTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -104345,7 +104502,7 @@ function readOrientableCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrientableCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104428,7 +104585,7 @@ function readOrientableSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OrientableSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104511,7 +104668,7 @@ function readOxygen(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Oxygen {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104559,7 +104716,7 @@ function readOxygenPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OxygenPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104587,7 +104744,7 @@ function readOxygenType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OxygenType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104634,7 +104791,7 @@ function readOxygenTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.OxygenTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -104658,7 +104815,7 @@ function readParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Parameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104739,7 +104896,7 @@ function readParameterValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ParameterValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104773,7 +104930,7 @@ function readParameterValueElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ParameterValueElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104847,7 +105004,7 @@ function readParameterValueGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ParameterValueGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104896,7 +105053,7 @@ function readPassengerLoadingBridge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerLoadingBridge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -104952,7 +105109,7 @@ function readPassengerLoadingBridgeTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerLoadingBridgeTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105033,7 +105190,7 @@ function readPassengerLoadingBridgeTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerLoadingBridgeTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105061,7 +105218,7 @@ function readPassengerLoadingBridgeTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerLoadingBridgeTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105141,7 +105298,7 @@ function readPassengerLoadingBridgeTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerLoadingBridgeTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -105165,7 +105322,7 @@ function readPassengerService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105221,7 +105378,7 @@ function readPassengerServicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerServicePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -105290,7 +105447,7 @@ function readPassengerServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105424,7 +105581,7 @@ function readPassengerServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105452,7 +105609,7 @@ function readPassengerServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105585,7 +105742,7 @@ function readPassengerServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassengerServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -105609,7 +105766,7 @@ function readPassThroughOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassThroughOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105723,7 +105880,7 @@ function readPassThroughOperationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassThroughOperationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105794,7 +105951,7 @@ function readPassThroughOperationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PassThroughOperationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105907,7 +106064,7 @@ function readPatches(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Patches {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -105954,7 +106111,7 @@ function readPilotControlledLighting(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PilotControlledLighting {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106010,7 +106167,7 @@ function readPilotControlledLightingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PilotControlledLightingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106118,7 +106275,7 @@ function readPilotControlledLightingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PilotControlledLightingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106146,7 +106303,7 @@ function readPilotControlledLightingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PilotControlledLightingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106253,7 +106410,7 @@ function readPilotControlledLightingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PilotControlledLightingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -106277,7 +106434,7 @@ function readPixelInCell(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PixelInCell {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -106303,7 +106460,7 @@ function readPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Point {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106388,7 +106545,7 @@ function readPointArrayProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointArrayProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106431,7 +106588,7 @@ function readPointArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106473,7 +106630,7 @@ function readPointElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106577,7 +106734,7 @@ function readPointMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106666,7 +106823,7 @@ function readPointMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106709,7 +106866,7 @@ function readPointProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106798,7 +106955,7 @@ function readPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106886,7 +107043,7 @@ function readPointPropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointPropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -106914,7 +107071,7 @@ function readPointReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointReference {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107011,7 +107168,7 @@ function readPointReferencePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointReferencePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107039,7 +107196,7 @@ function readPointReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointReferenceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107135,7 +107292,7 @@ function readPointReferenceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointReferenceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -107159,7 +107316,7 @@ function readPointRep(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointRep {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107248,7 +107405,7 @@ function readPointTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107351,7 +107508,7 @@ function readPointTypeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointTypeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -107375,7 +107532,7 @@ function readPointUsage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointUsage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107461,7 +107618,7 @@ function readPointUsagePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointUsagePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107489,7 +107646,7 @@ function readPointUsageType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointUsageType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107574,7 +107731,7 @@ function readPointUsageTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PointUsageTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -107598,7 +107755,7 @@ function readPolarCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolarCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107671,7 +107828,7 @@ function readPolarCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolarCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107742,7 +107899,7 @@ function readPolarCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolarCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107812,7 +107969,7 @@ function readPolarCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolarCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107883,7 +108040,7 @@ function readPolarCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolarCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -107955,7 +108112,7 @@ function readPolygon(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Polygon {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108042,7 +108199,7 @@ function readPolygonPatch(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolygonPatch {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108080,7 +108237,7 @@ function readPolygonPatches(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolygonPatches {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108127,7 +108284,7 @@ function readPolyhedralSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PolyhedralSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108218,7 +108375,7 @@ function readPos(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Pos {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -108261,7 +108418,7 @@ function readPosition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Position {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108350,7 +108507,7 @@ function readPosList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PosList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels", "count"], true, options);
@@ -108398,7 +108555,7 @@ function readPostalAddress(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PostalAddress {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108480,7 +108637,7 @@ function readPostalAddressPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PostalAddressPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108508,7 +108665,7 @@ function readPostalAddressType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PostalAddressType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108589,7 +108746,7 @@ function readPostalAddressTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PostalAddressTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -108613,7 +108770,7 @@ function readPrecisionApproachRadar(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadar {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108669,7 +108826,7 @@ function readPrecisionApproachRadarPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadarPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -108738,7 +108895,7 @@ function readPrecisionApproachRadarTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadarTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108891,7 +109048,7 @@ function readPrecisionApproachRadarTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadarTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -108919,7 +109076,7 @@ function readPrecisionApproachRadarTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadarTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109071,7 +109228,7 @@ function readPrecisionApproachRadarTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrecisionApproachRadarTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -109095,7 +109252,7 @@ function readPrimarySurveillanceRadar(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimarySurveillanceRadar {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109151,7 +109308,7 @@ function readPrimarySurveillanceRadarTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimarySurveillanceRadarTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109329,7 +109486,7 @@ function readPrimarySurveillanceRadarTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimarySurveillanceRadarTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109357,7 +109514,7 @@ function readPrimarySurveillanceRadarTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimarySurveillanceRadarTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109534,7 +109691,7 @@ function readPrimarySurveillanceRadarTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimarySurveillanceRadarTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -109558,7 +109715,7 @@ function readPrimeMeridian(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimeMeridian {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109629,7 +109786,7 @@ function readPrimeMeridianElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimeMeridianElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109688,7 +109845,7 @@ function readPrimeMeridianRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimeMeridianRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109759,7 +109916,7 @@ function readPrimeMeridianType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PrimeMeridianType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -109817,7 +109974,7 @@ function readPriorityLocation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PriorityLocation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110005,7 +110162,7 @@ function readProcedureAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110067,7 +110224,7 @@ function readProcedureAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110095,7 +110252,7 @@ function readProcedureAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110156,7 +110313,7 @@ function readProcedureAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -110180,7 +110337,7 @@ function readProcedureDME(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureDME {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110236,7 +110393,7 @@ function readProcedureDMETimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureDMETimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110320,7 +110477,7 @@ function readProcedureDMETimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureDMETimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110348,7 +110505,7 @@ function readProcedureDMETimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureDMETimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110431,7 +110588,7 @@ function readProcedureDMETimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureDMETimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -110455,7 +110612,7 @@ function readProcedurePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedurePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -110963,7 +111120,7 @@ function readProcedurePropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedurePropertyTypeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -111032,7 +111189,7 @@ function readProcedureTransition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111119,7 +111276,7 @@ function readProcedureTransitionLeg(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionLeg {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111172,7 +111329,7 @@ function readProcedureTransitionLegPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionLegPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111200,7 +111357,7 @@ function readProcedureTransitionLegType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionLegType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111252,7 +111409,7 @@ function readProcedureTransitionLegTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionLegTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -111276,7 +111433,7 @@ function readProcedureTransitionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111304,7 +111461,7 @@ function readProcedureTransitionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111390,7 +111547,7 @@ function readProcedureTransitionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProcedureTransitionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -111414,7 +111571,7 @@ function readProjectedCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProjectedCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111518,7 +111675,7 @@ function readProjectedCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProjectedCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111589,7 +111746,7 @@ function readProjectedCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ProjectedCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111692,7 +111849,7 @@ function readPTFreeText(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTFreeText {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111728,7 +111885,7 @@ function readPTFreeTextPropertyTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTFreeTextPropertyTypeTyped {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111865,7 +112022,7 @@ function readPTFreeTextType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTFreeTextType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111900,7 +112057,7 @@ function readPTLocale(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTLocale {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111942,7 +112099,7 @@ function readPTLocaleContainer(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTLocaleContainer {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -111995,7 +112152,7 @@ function readPTLocalePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTLocalePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112065,7 +112222,7 @@ function readPTLocaleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.PTLocaleType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112106,7 +112263,7 @@ function readQuantity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Quantity {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -112137,7 +112294,7 @@ function readQuantityExtent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.QuantityExtent {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -112163,7 +112320,7 @@ function readQuantityList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.QuantityList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -112189,7 +112346,7 @@ function readQuantityNil(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.QuantityNil {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
@@ -112212,7 +112369,7 @@ function readQuantityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.QuantityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -112280,7 +112437,7 @@ function readQuantityTypeReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.QuantityTypeReference {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -112350,7 +112507,7 @@ function readRadarComponent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarComponent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112403,7 +112560,7 @@ function readRadarComponentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarComponentPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112431,7 +112588,7 @@ function readRadarComponentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarComponentType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112483,7 +112640,7 @@ function readRadarComponentTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarComponentTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -112507,7 +112664,7 @@ function readRadarEquipmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarEquipmentPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -112576,7 +112733,7 @@ function readRadarSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112632,7 +112789,7 @@ function readRadarSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystemPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -112701,7 +112858,7 @@ function readRadarSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112816,7 +112973,7 @@ function readRadarSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112844,7 +113001,7 @@ function readRadarSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -112958,7 +113115,7 @@ function readRadarSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadarSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -112982,7 +113139,7 @@ function readRadioCommunicationChannel(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannel {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113038,7 +113195,7 @@ function readRadioCommunicationChannelPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannelPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -113107,7 +113264,7 @@ function readRadioCommunicationChannelTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannelTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113235,7 +113392,7 @@ function readRadioCommunicationChannelTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannelTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113263,7 +113420,7 @@ function readRadioCommunicationChannelTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannelTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113390,7 +113547,7 @@ function readRadioCommunicationChannelTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationChannelTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -113414,7 +113571,7 @@ function readRadioCommunicationOperationalStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationOperationalStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113476,7 +113633,7 @@ function readRadioCommunicationOperationalStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationOperationalStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113504,7 +113661,7 @@ function readRadioCommunicationOperationalStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationOperationalStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113565,7 +113722,7 @@ function readRadioCommunicationOperationalStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioCommunicationOperationalStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -113589,7 +113746,7 @@ function readRadioFrequency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113637,7 +113794,7 @@ function readRadioFrequencyArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113693,7 +113850,7 @@ function readRadioFrequencyAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -113762,7 +113919,7 @@ function readRadioFrequencyAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113885,7 +114042,7 @@ function readRadioFrequencyAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -113913,7 +114070,7 @@ function readRadioFrequencyAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114035,7 +114192,7 @@ function readRadioFrequencyAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -114059,7 +114216,7 @@ function readRadioFrequencyPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114087,7 +114244,7 @@ function readRadioFrequencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114134,7 +114291,7 @@ function readRadioFrequencyTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RadioFrequencyTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -114158,7 +114315,7 @@ function readRangeMeaning(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RangeMeaning {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -114184,7 +114341,7 @@ function readRangeParameters(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RangeParameters {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114260,7 +114417,7 @@ function readRangeSet(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RangeSet {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114318,7 +114475,7 @@ function readRangeSetType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RangeSetType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114375,7 +114532,7 @@ function readRealPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RealPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114405,7 +114562,7 @@ function readRecordElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RecordElement {
   const v1 = otherAttributes(element, scope, []);
   const children = childElements(element, scope, options);
@@ -114436,7 +114593,7 @@ function readRecordPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RecordPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114506,7 +114663,7 @@ function readRecordType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RecordType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6], true, options);
@@ -114564,7 +114721,7 @@ function readRecordTypePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RecordTypePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114594,7 +114751,7 @@ function readRecordTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RecordTypeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6], true, options);
@@ -114651,7 +114808,7 @@ function readRectangle(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Rectangle {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114680,7 +114837,7 @@ function readRectifiedGrid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RectifiedGrid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114781,7 +114938,7 @@ function readRectifiedGridCoverage(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RectifiedGridCoverage {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -114892,7 +115049,7 @@ function readRectifiedGridDomain(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RectifiedGridDomain {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115089,7 +115246,7 @@ function readReferenceSystemRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ReferenceSystemRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115194,7 +115351,7 @@ function readReferenceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ReferenceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -115263,7 +115420,7 @@ function readReflector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Reflector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115316,7 +115473,7 @@ function readReflectorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ReflectorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115344,7 +115501,7 @@ function readReflectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ReflectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115396,7 +115553,7 @@ function readReflectorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ReflectorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -115420,7 +115577,7 @@ function readRelatedTimeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RelatedTimeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115516,7 +115673,7 @@ function readResultOf(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ResultOf {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115592,7 +115749,7 @@ function readResultType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ResultType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115667,7 +115824,7 @@ function readRidge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Ridge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115725,7 +115882,7 @@ function readRidgePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RidgePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115753,7 +115910,7 @@ function readRidgeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RidgeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115810,7 +115967,7 @@ function readRidgeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RidgeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -115834,7 +115991,7 @@ function readRing(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Ring {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115919,7 +116076,7 @@ function readRoad(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Road {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -115975,7 +116132,7 @@ function readRoadTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoadTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116081,7 +116238,7 @@ function readRoadTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoadTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116109,7 +116266,7 @@ function readRoadTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoadTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116214,7 +116371,7 @@ function readRoadTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoadTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -116238,7 +116395,7 @@ function readRoughConversionToPreferredUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoughConversionToPreferredUnit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116272,7 +116429,7 @@ function readRoute(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Route {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116328,7 +116485,7 @@ function readRouteAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116407,7 +116564,7 @@ function readRouteAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116435,7 +116592,7 @@ function readRouteAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116513,7 +116670,7 @@ function readRouteAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -116537,7 +116694,7 @@ function readRouteDME(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteDME {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116593,7 +116750,7 @@ function readRouteDMETimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteDMETimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116677,7 +116834,7 @@ function readRouteDMETimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteDMETimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116705,7 +116862,7 @@ function readRouteDMETimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteDMETimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116788,7 +116945,7 @@ function readRouteDMETimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteDMETimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -116812,7 +116969,7 @@ function readRoutePortion(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoutePortion {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116950,7 +117107,7 @@ function readRoutePortionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoutePortionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -116978,7 +117135,7 @@ function readRoutePortionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoutePortionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117115,7 +117272,7 @@ function readRoutePortionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoutePortionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -117139,7 +117296,7 @@ function readRoutePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RoutePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -117208,7 +117365,7 @@ function readRouteSegment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117264,7 +117421,7 @@ function readRouteSegmentPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegmentPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -117333,7 +117490,7 @@ function readRouteSegmentTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegmentTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117565,7 +117722,7 @@ function readRouteSegmentTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegmentTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117593,7 +117750,7 @@ function readRouteSegmentTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegmentTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117824,7 +117981,7 @@ function readRouteSegmentTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteSegmentTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -117848,7 +118005,7 @@ function readRouteTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -117993,7 +118150,7 @@ function readRouteTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118021,7 +118178,7 @@ function readRouteTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118165,7 +118322,7 @@ function readRouteTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RouteTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -118189,7 +118346,7 @@ function readRSIdentifier(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RSIdentifier {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118271,7 +118428,7 @@ function readRSIdentifierPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RSIdentifierPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118341,7 +118498,7 @@ function readRSIdentifierType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RSIdentifierType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118422,7 +118579,7 @@ function readRulesProcedures(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RulesProcedures {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118478,7 +118635,7 @@ function readRulesProceduresTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RulesProceduresTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118571,7 +118728,7 @@ function readRulesProceduresTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RulesProceduresTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118599,7 +118756,7 @@ function readRulesProceduresTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RulesProceduresTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118691,7 +118848,7 @@ function readRulesProceduresTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RulesProceduresTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -118715,7 +118872,7 @@ function readRunway(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Runway {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118771,7 +118928,7 @@ function readRunwayBlastPad(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayBlastPad {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118827,7 +118984,7 @@ function readRunwayBlastPadTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayBlastPadTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118916,7 +119073,7 @@ function readRunwayBlastPadTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayBlastPadTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -118944,7 +119101,7 @@ function readRunwayBlastPadTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayBlastPadTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119032,7 +119189,7 @@ function readRunwayBlastPadTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayBlastPadTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -119056,7 +119213,7 @@ function readRunwayCentrelinePoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119112,7 +119269,7 @@ function readRunwayCentrelinePointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePointPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -119181,7 +119338,7 @@ function readRunwayCentrelinePointTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePointTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119284,7 +119441,7 @@ function readRunwayCentrelinePointTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePointTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119312,7 +119469,7 @@ function readRunwayCentrelinePointTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePointTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119414,7 +119571,7 @@ function readRunwayCentrelinePointTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayCentrelinePointTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -119438,7 +119595,7 @@ function readRunwayContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119590,7 +119747,7 @@ function readRunwayContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119618,7 +119775,7 @@ function readRunwayContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119769,7 +119926,7 @@ function readRunwayContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -119793,7 +119950,7 @@ function readRunwayDeclaredDistance(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistance {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119848,7 +120005,7 @@ function readRunwayDeclaredDistancePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistancePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119876,7 +120033,7 @@ function readRunwayDeclaredDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -119930,7 +120087,7 @@ function readRunwayDeclaredDistanceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -119954,7 +120111,7 @@ function readRunwayDeclaredDistanceValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120016,7 +120173,7 @@ function readRunwayDeclaredDistanceValuePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceValuePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120044,7 +120201,7 @@ function readRunwayDeclaredDistanceValueType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceValueType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120105,7 +120262,7 @@ function readRunwayDeclaredDistanceValueTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDeclaredDistanceValueTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -120129,7 +120286,7 @@ function readRunwayDirection(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirection {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120185,7 +120342,7 @@ function readRunwayDirectionLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120241,7 +120398,7 @@ function readRunwayDirectionLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120366,7 +120523,7 @@ function readRunwayDirectionLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120394,7 +120551,7 @@ function readRunwayDirectionLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120518,7 +120675,7 @@ function readRunwayDirectionLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -120542,7 +120699,7 @@ function readRunwayDirectionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -120611,7 +120768,7 @@ function readRunwayDirectionTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120747,7 +120904,7 @@ function readRunwayDirectionTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120775,7 +120932,7 @@ function readRunwayDirectionTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120910,7 +121067,7 @@ function readRunwayDirectionTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayDirectionTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -120934,7 +121091,7 @@ function readRunwayElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -120990,7 +121147,7 @@ function readRunwayElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElementPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -121059,7 +121216,7 @@ function readRunwayElementTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElementTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121167,7 +121324,7 @@ function readRunwayElementTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElementTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121195,7 +121352,7 @@ function readRunwayElementTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElementTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121302,7 +121459,7 @@ function readRunwayElementTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayElementTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -121326,7 +121483,7 @@ function readRunwayMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121382,7 +121539,7 @@ function readRunwayMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121473,7 +121630,7 @@ function readRunwayMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121501,7 +121658,7 @@ function readRunwayMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121591,7 +121748,7 @@ function readRunwayMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -121615,7 +121772,7 @@ function readRunwayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -121684,7 +121841,7 @@ function readRunwayProtectArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121740,7 +121897,7 @@ function readRunwayProtectAreaLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121796,7 +121953,7 @@ function readRunwayProtectAreaLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121904,7 +122061,7 @@ function readRunwayProtectAreaLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -121932,7 +122089,7 @@ function readRunwayProtectAreaLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122039,7 +122196,7 @@ function readRunwayProtectAreaLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -122063,7 +122220,7 @@ function readRunwayProtectAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -122132,7 +122289,7 @@ function readRunwayProtectAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122241,7 +122398,7 @@ function readRunwayProtectAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122269,7 +122426,7 @@ function readRunwayProtectAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122377,7 +122534,7 @@ function readRunwayProtectAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayProtectAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -122401,7 +122558,7 @@ function readRunwaySectionContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwaySectionContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122513,7 +122670,7 @@ function readRunwaySectionContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwaySectionContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122541,7 +122698,7 @@ function readRunwaySectionContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwaySectionContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122652,7 +122809,7 @@ function readRunwaySectionContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwaySectionContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -122676,7 +122833,7 @@ function readRunwayTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122829,7 +122986,7 @@ function readRunwayTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -122857,7 +123014,7 @@ function readRunwayTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123009,7 +123166,7 @@ function readRunwayTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -123033,7 +123190,7 @@ function readRunwayVisualRangeEquipment(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayVisualRangeEquipment {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123089,7 +123246,7 @@ function readRunwayVisualRangeEquipmentTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayVisualRangeEquipmentTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123170,7 +123327,7 @@ function readRunwayVisualRangeEquipmentTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayVisualRangeEquipmentTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123198,7 +123355,7 @@ function readRunwayVisualRangeEquipmentTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayVisualRangeEquipmentTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123278,7 +123435,7 @@ function readRunwayVisualRangeEquipmentTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.RunwayVisualRangeEquipmentTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -123302,7 +123459,7 @@ function readSatelliteApproachOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteApproachOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123374,7 +123531,7 @@ function readSatelliteApproachOperationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteApproachOperationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123402,7 +123559,7 @@ function readSatelliteApproachOperationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteApproachOperationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123473,7 +123630,7 @@ function readSatelliteApproachOperationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteApproachOperationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -123497,7 +123654,7 @@ function readSatelliteService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123553,7 +123710,7 @@ function readSatelliteServiceArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123629,7 +123786,7 @@ function readSatelliteServiceAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceAreaPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123657,7 +123814,7 @@ function readSatelliteServiceAreaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceAreaType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123732,7 +123889,7 @@ function readSatelliteServiceAreaTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceAreaTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -123756,7 +123913,7 @@ function readSatelliteServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123844,7 +124001,7 @@ function readSatelliteServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123872,7 +124029,7 @@ function readSatelliteServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -123959,7 +124116,7 @@ function readSatelliteServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -123983,7 +124140,7 @@ function readSatelliteSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124039,7 +124196,7 @@ function readSatelliteSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystemPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -124108,7 +124265,7 @@ function readSatelliteSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124206,7 +124363,7 @@ function readSatelliteSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124234,7 +124391,7 @@ function readSatelliteSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124331,7 +124488,7 @@ function readSatelliteSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SatelliteSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -124355,7 +124512,7 @@ function readScale(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Scale {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -124381,7 +124538,7 @@ function readScaleTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ScaleTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -124408,7 +124565,7 @@ function readSCCRSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SCCRSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124512,7 +124669,7 @@ function readScopedName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ScopedName {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["codeSpace"], true, options);
@@ -124540,7 +124697,7 @@ function readSDF(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SDF {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124596,7 +124753,7 @@ function readSDFTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SDFTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124736,7 +124893,7 @@ function readSDFTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SDFTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124764,7 +124921,7 @@ function readSDFTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SDFTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124903,7 +125060,7 @@ function readSDFTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SDFTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -124927,7 +125084,7 @@ function readSeaplaneLandingArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -124983,7 +125140,7 @@ function readSeaplaneLandingAreaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingAreaPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -125052,7 +125209,7 @@ function readSeaplaneLandingAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125154,7 +125311,7 @@ function readSeaplaneLandingAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125182,7 +125339,7 @@ function readSeaplaneLandingAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125283,7 +125440,7 @@ function readSeaplaneLandingAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneLandingAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -125307,7 +125464,7 @@ function readSeaplaneRampSite(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSite {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125363,7 +125520,7 @@ function readSeaplaneRampSitePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSitePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -125432,7 +125589,7 @@ function readSeaplaneRampSiteTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSiteTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125506,7 +125663,7 @@ function readSeaplaneRampSiteTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSiteTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125534,7 +125691,7 @@ function readSeaplaneRampSiteTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSiteTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125607,7 +125764,7 @@ function readSeaplaneRampSiteTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SeaplaneRampSiteTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -125631,7 +125788,7 @@ function readSearchRescueService(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SearchRescueService {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125687,7 +125844,7 @@ function readSearchRescueServiceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SearchRescueServiceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125835,7 +125992,7 @@ function readSearchRescueServiceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SearchRescueServiceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -125863,7 +126020,7 @@ function readSearchRescueServiceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SearchRescueServiceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126010,7 +126167,7 @@ function readSearchRescueServiceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SearchRescueServiceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -126034,7 +126191,7 @@ function readSecondarySurveillanceRadar(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadar {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126090,7 +126247,7 @@ function readSecondarySurveillanceRadarPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadarPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -126159,7 +126316,7 @@ function readSecondarySurveillanceRadarTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadarTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126347,7 +126504,7 @@ function readSecondarySurveillanceRadarTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadarTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126375,7 +126532,7 @@ function readSecondarySurveillanceRadarTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadarTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126562,7 +126719,7 @@ function readSecondarySurveillanceRadarTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondarySurveillanceRadarTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -126586,7 +126743,7 @@ function readSecondDefiningParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondDefiningParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126610,7 +126767,7 @@ function readSecondDefiningParameterElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SecondDefiningParameterElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126678,7 +126835,7 @@ function readSectorDesign(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SectorDesign {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126741,7 +126898,7 @@ function readSectorDesignPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SectorDesignPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126769,7 +126926,7 @@ function readSectorDesignType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SectorDesignType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126831,7 +126988,7 @@ function readSectorDesignTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SectorDesignTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -126855,7 +127012,7 @@ function readSegmentLegAltitudeCondition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentLegAltitudeCondition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126928,7 +127085,7 @@ function readSegmentLegAltitudeConditionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentLegAltitudeConditionPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -126956,7 +127113,7 @@ function readSegmentLegAltitudeConditionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentLegAltitudeConditionType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127028,7 +127185,7 @@ function readSegmentLegAltitudeConditionTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentLegAltitudeConditionTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -127052,7 +127209,7 @@ function readSegmentLegPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentLegPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -127121,7 +127278,7 @@ function readSegmentPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SegmentPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127162,7 +127319,7 @@ function readSegments(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Segments {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127236,7 +127393,7 @@ function readSemiMajorAxis(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SemiMajorAxis {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -127262,7 +127419,7 @@ function readSequenceRuleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SequenceRuleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["order", "axisOrder"], true, options);
@@ -127294,7 +127451,7 @@ function readServiceOperationalStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ServiceOperationalStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127356,7 +127513,7 @@ function readServiceOperationalStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ServiceOperationalStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127384,7 +127541,7 @@ function readServiceOperationalStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ServiceOperationalStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127445,7 +127602,7 @@ function readServiceOperationalStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ServiceOperationalStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -127469,7 +127626,7 @@ function readServicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ServicePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -127538,7 +127695,7 @@ function readShell(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Shell {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127623,7 +127780,7 @@ function readShellPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ShellPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127646,7 +127803,7 @@ function readShellType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ShellType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127730,7 +127887,7 @@ function readSignificantPointInAirspace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SignificantPointInAirspace {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127786,7 +127943,7 @@ function readSignificantPointInAirspaceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SignificantPointInAirspaceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127897,7 +128054,7 @@ function readSignificantPointInAirspaceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SignificantPointInAirspaceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -127925,7 +128082,7 @@ function readSignificantPointInAirspaceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SignificantPointInAirspaceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128035,7 +128192,7 @@ function readSignificantPointInAirspaceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SignificantPointInAirspaceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -128059,7 +128216,7 @@ function readSingleCRSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SingleCRSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128160,7 +128317,7 @@ function readSingleCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SingleCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128262,7 +128419,7 @@ function readSingleOperationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SingleOperationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128346,7 +128503,7 @@ function readSolid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Solid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128433,7 +128590,7 @@ function readSolidArrayProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidArrayProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128473,7 +128630,7 @@ function readSolidArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128512,7 +128669,7 @@ function readSolidMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128598,7 +128755,7 @@ function readSolidMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128638,7 +128795,7 @@ function readSolidProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128724,7 +128881,7 @@ function readSolidPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SolidPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128809,7 +128966,7 @@ function readSourceCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SourceCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128914,7 +129071,7 @@ function readSpecialDate(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialDate {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -128970,7 +129127,7 @@ function readSpecialDateTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialDateTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129064,7 +129221,7 @@ function readSpecialDateTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialDateTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129092,7 +129249,7 @@ function readSpecialDateTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialDateTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129185,7 +129342,7 @@ function readSpecialDateTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialDateTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -129209,7 +129366,7 @@ function readSpecialNavigationStation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129265,7 +129422,7 @@ function readSpecialNavigationStationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -129334,7 +129491,7 @@ function readSpecialNavigationStationStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129396,7 +129553,7 @@ function readSpecialNavigationStationStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129424,7 +129581,7 @@ function readSpecialNavigationStationStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129485,7 +129642,7 @@ function readSpecialNavigationStationStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -129509,7 +129666,7 @@ function readSpecialNavigationStationTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129615,7 +129772,7 @@ function readSpecialNavigationStationTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129643,7 +129800,7 @@ function readSpecialNavigationStationTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129748,7 +129905,7 @@ function readSpecialNavigationStationTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationStationTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -129772,7 +129929,7 @@ function readSpecialNavigationSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129828,7 +129985,7 @@ function readSpecialNavigationSystemPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystemPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -129897,7 +130054,7 @@ function readSpecialNavigationSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -129981,7 +130138,7 @@ function readSpecialNavigationSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130009,7 +130166,7 @@ function readSpecialNavigationSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130092,7 +130249,7 @@ function readSpecialNavigationSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpecialNavigationSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -130116,7 +130273,7 @@ function readSpeedTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SpeedTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -130143,7 +130300,7 @@ function readSphere(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Sphere {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130192,7 +130349,7 @@ function readSphericalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SphericalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130265,7 +130422,7 @@ function readSphericalCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SphericalCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130336,7 +130493,7 @@ function readSphericalCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SphericalCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130406,7 +130563,7 @@ function readSphericalCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SphericalCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130477,7 +130634,7 @@ function readSphericalCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SphericalCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130549,7 +130706,7 @@ function readStandardInstrumentArrival(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrival {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130605,7 +130762,7 @@ function readStandardInstrumentArrivalPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrivalPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -130674,7 +130831,7 @@ function readStandardInstrumentArrivalTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrivalTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130860,7 +131017,7 @@ function readStandardInstrumentArrivalTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrivalTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -130888,7 +131045,7 @@ function readStandardInstrumentArrivalTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrivalTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131073,7 +131230,7 @@ function readStandardInstrumentArrivalTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentArrivalTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -131097,7 +131254,7 @@ function readStandardInstrumentDeparture(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDeparture {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131153,7 +131310,7 @@ function readStandardInstrumentDeparturePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDeparturePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -131222,7 +131379,7 @@ function readStandardInstrumentDepartureTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDepartureTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131413,7 +131570,7 @@ function readStandardInstrumentDepartureTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDepartureTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131441,7 +131598,7 @@ function readStandardInstrumentDepartureTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDepartureTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131631,7 +131788,7 @@ function readStandardInstrumentDepartureTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardInstrumentDepartureTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -131655,7 +131812,7 @@ function readStandardLevel(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevel {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131703,7 +131860,7 @@ function readStandardLevelColumn(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumn {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131759,7 +131916,7 @@ function readStandardLevelColumnPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumnPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -131828,7 +131985,7 @@ function readStandardLevelColumnTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumnTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131919,7 +132076,7 @@ function readStandardLevelColumnTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumnTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -131947,7 +132104,7 @@ function readStandardLevelColumnTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumnTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132037,7 +132194,7 @@ function readStandardLevelColumnTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelColumnTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -132061,7 +132218,7 @@ function readStandardLevelPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132089,7 +132246,7 @@ function readStandardLevelSector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelSector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132145,7 +132302,7 @@ function readStandardLevelSectorTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelSectorTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132241,7 +132398,7 @@ function readStandardLevelSectorTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelSectorTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132269,7 +132426,7 @@ function readStandardLevelSectorTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelSectorTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132364,7 +132521,7 @@ function readStandardLevelSectorTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelSectorTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -132388,7 +132545,7 @@ function readStandardLevelTable(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTable {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132444,7 +132601,7 @@ function readStandardLevelTablePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTablePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -132513,7 +132670,7 @@ function readStandardLevelTableTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTableTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132587,7 +132744,7 @@ function readStandardLevelTableTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTableTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132615,7 +132772,7 @@ function readStandardLevelTableTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTableTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132688,7 +132845,7 @@ function readStandardLevelTableTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTableTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -132712,7 +132869,7 @@ function readStandardLevelType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132759,7 +132916,7 @@ function readStandardLevelTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandardLevelTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -132783,7 +132940,7 @@ function readStandMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132839,7 +132996,7 @@ function readStandMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132925,7 +133082,7 @@ function readStandMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -132953,7 +133110,7 @@ function readStandMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -133038,7 +133195,7 @@ function readStandMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StandMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -133062,7 +133219,7 @@ function readStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Status {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -133130,7 +133287,7 @@ function readStatusReference(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StatusReference {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -133200,7 +133357,7 @@ function readStringOrRefType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.StringOrRefType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], [N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], true, options);
@@ -133267,7 +133424,7 @@ function readSubComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SubComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -133338,7 +133495,7 @@ function readSubject(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Subject {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -133949,7 +134106,7 @@ function readSuperComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SuperComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134020,7 +134177,7 @@ function readSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Surface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134111,7 +134268,7 @@ function readSurfaceArrayProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceArrayProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134175,7 +134332,7 @@ function readSurfaceArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134238,7 +134395,7 @@ function readSurfaceCharacteristics(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceCharacteristics {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134366,7 +134523,7 @@ function readSurfaceCharacteristicsPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceCharacteristicsPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134394,7 +134551,7 @@ function readSurfaceCharacteristicsType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceCharacteristicsType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134521,7 +134678,7 @@ function readSurfaceCharacteristicsTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceCharacteristicsTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -134545,7 +134702,7 @@ function readSurfaceContaminationLayer(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceContaminationLayer {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134605,7 +134762,7 @@ function readSurfaceContaminationLayerPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceContaminationLayerPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134633,7 +134790,7 @@ function readSurfaceContaminationLayerType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceContaminationLayerType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134692,7 +134849,7 @@ function readSurfaceContaminationLayerTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceContaminationLayerTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -134716,7 +134873,7 @@ function readSurfaceElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134826,7 +134983,7 @@ function readSurfaceMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -134936,7 +135093,7 @@ function readSurfaceMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135000,7 +135157,7 @@ function readSurfaceProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135110,7 +135267,7 @@ function readSurfacePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfacePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135219,7 +135376,7 @@ function readSurfacePropertyTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfacePropertyTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135247,7 +135404,7 @@ function readSurfaceTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceTypeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135356,7 +135513,7 @@ function readSurfaceTypeTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurfaceTypeTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -135380,7 +135537,7 @@ function readSurveillanceGroundStation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveillanceGroundStation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135433,7 +135590,7 @@ function readSurveillanceGroundStationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveillanceGroundStationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135461,7 +135618,7 @@ function readSurveillanceGroundStationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveillanceGroundStationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135513,7 +135670,7 @@ function readSurveillanceGroundStationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveillanceGroundStationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -135537,7 +135694,7 @@ function readSurveyControlPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveyControlPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135593,7 +135750,7 @@ function readSurveyControlPointTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveyControlPointTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135672,7 +135829,7 @@ function readSurveyControlPointTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveyControlPointTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135700,7 +135857,7 @@ function readSurveyControlPointTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveyControlPointTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135778,7 +135935,7 @@ function readSurveyControlPointTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.SurveyControlPointTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -135802,7 +135959,7 @@ function readTACAN(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TACAN {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135858,7 +136015,7 @@ function readTACANTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TACANTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -135998,7 +136155,7 @@ function readTACANTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TACANTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -136026,7 +136183,7 @@ function readTACANTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TACANTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -136165,7 +136322,7 @@ function readTACANTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TACANTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -136189,7 +136346,7 @@ function readTarget(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Target {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -136800,7 +136957,7 @@ function readTargetCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TargetCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -136905,7 +137062,7 @@ function readTaxiHoldingPosition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPosition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -136961,7 +137118,7 @@ function readTaxiHoldingPositionLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137017,7 +137174,7 @@ function readTaxiHoldingPositionLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137120,7 +137277,7 @@ function readTaxiHoldingPositionLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137148,7 +137305,7 @@ function readTaxiHoldingPositionLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137250,7 +137407,7 @@ function readTaxiHoldingPositionLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -137274,7 +137431,7 @@ function readTaxiHoldingPositionMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137330,7 +137487,7 @@ function readTaxiHoldingPositionMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137416,7 +137573,7 @@ function readTaxiHoldingPositionMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137444,7 +137601,7 @@ function readTaxiHoldingPositionMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137529,7 +137686,7 @@ function readTaxiHoldingPositionMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -137553,7 +137710,7 @@ function readTaxiHoldingPositionPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -137622,7 +137779,7 @@ function readTaxiHoldingPositionTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137718,7 +137875,7 @@ function readTaxiHoldingPositionTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137746,7 +137903,7 @@ function readTaxiHoldingPositionTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137841,7 +137998,7 @@ function readTaxiHoldingPositionTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiHoldingPositionTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -137865,7 +138022,7 @@ function readTaxiway(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Taxiway {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -137921,7 +138078,7 @@ function readTaxiwayContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138033,7 +138190,7 @@ function readTaxiwayContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138061,7 +138218,7 @@ function readTaxiwayContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138172,7 +138329,7 @@ function readTaxiwayContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -138196,7 +138353,7 @@ function readTaxiwayElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138252,7 +138409,7 @@ function readTaxiwayElementPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElementPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -138321,7 +138478,7 @@ function readTaxiwayElementTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElementTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138429,7 +138586,7 @@ function readTaxiwayElementTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElementTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138457,7 +138614,7 @@ function readTaxiwayElementTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElementTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138564,7 +138721,7 @@ function readTaxiwayElementTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayElementTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -138588,7 +138745,7 @@ function readTaxiwayLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138644,7 +138801,7 @@ function readTaxiwayLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138747,7 +138904,7 @@ function readTaxiwayLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138775,7 +138932,7 @@ function readTaxiwayLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138877,7 +139034,7 @@ function readTaxiwayLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -138901,7 +139058,7 @@ function readTaxiwayMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -138957,7 +139114,7 @@ function readTaxiwayMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139058,7 +139215,7 @@ function readTaxiwayMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139086,7 +139243,7 @@ function readTaxiwayMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139186,7 +139343,7 @@ function readTaxiwayMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -139210,7 +139367,7 @@ function readTaxiwayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -139279,7 +139436,7 @@ function readTaxiwayTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139407,7 +139564,7 @@ function readTaxiwayTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139435,7 +139592,7 @@ function readTaxiwayTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139562,7 +139719,7 @@ function readTaxiwayTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TaxiwayTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -139586,7 +139743,7 @@ function readTelephoneContact(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TelephoneContact {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139658,7 +139815,7 @@ function readTelephoneContactPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TelephoneContactPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139686,7 +139843,7 @@ function readTelephoneContactType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TelephoneContactType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139757,7 +139914,7 @@ function readTelephoneContactTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TelephoneContactTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -139781,7 +139938,7 @@ function readTemporalCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139882,7 +140039,7 @@ function readTemporalCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -139953,7 +140110,7 @@ function readTemporalCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140053,7 +140210,7 @@ function readTemporalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140126,7 +140283,7 @@ function readTemporalCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140196,7 +140353,7 @@ function readTemporalCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140267,7 +140424,7 @@ function readTemporalCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140339,7 +140496,7 @@ function readTemporalDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140408,7 +140565,7 @@ function readTemporalDatumElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalDatumElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140479,7 +140636,7 @@ function readTemporalDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalDatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140550,7 +140707,7 @@ function readTemporalDatumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TemporalDatumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140618,7 +140775,7 @@ function readTerminalArrivalArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140674,7 +140831,7 @@ function readTerminalArrivalAreaSector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaSector {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140749,7 +140906,7 @@ function readTerminalArrivalAreaSectorPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaSectorPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140777,7 +140934,7 @@ function readTerminalArrivalAreaSectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaSectorType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -140851,7 +141008,7 @@ function readTerminalArrivalAreaSectorTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaSectorTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -140875,7 +141032,7 @@ function readTerminalArrivalAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141040,7 +141197,7 @@ function readTerminalArrivalAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141068,7 +141225,7 @@ function readTerminalArrivalAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141232,7 +141389,7 @@ function readTerminalArrivalAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalArrivalAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -141256,7 +141413,7 @@ function readTerminalSegmentPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalSegmentPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141381,7 +141538,7 @@ function readTerminalSegmentPointPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalSegmentPointPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141409,7 +141566,7 @@ function readTerminalSegmentPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalSegmentPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141533,7 +141690,7 @@ function readTerminalSegmentPointTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TerminalSegmentPointTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -141557,7 +141714,7 @@ function readTextAddressType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextAddressType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141584,7 +141741,7 @@ function readTextDecimalType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextDecimalType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141611,7 +141768,7 @@ function readTextDesignatorLongType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextDesignatorLongType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141638,7 +141795,7 @@ function readTextDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141665,7 +141822,7 @@ function readTextInstructionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextInstructionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141692,7 +141849,7 @@ function readTextLatitudeDMSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextLatitudeDMSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141719,7 +141876,7 @@ function readTextLongitudeDMSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextLongitudeDMSType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141746,7 +141903,7 @@ function readTextNameType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextNameType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141773,7 +141930,7 @@ function readTextNoteType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextNoteType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "lang"], true, options);
@@ -141805,7 +141962,7 @@ function readTextPhoneType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextPhoneType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141832,7 +141989,7 @@ function readTextPropertyNameType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextPropertyNameType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141859,7 +142016,7 @@ function readTextSIDSTARDesignatorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TextSIDSTARDesignatorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -141886,7 +142043,7 @@ function readTimeCalendar(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendar {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -141950,7 +142107,7 @@ function readTimeCalendarEra(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendarEra {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142018,7 +142175,7 @@ function readTimeCalendarEraPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendarEraPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142093,7 +142250,7 @@ function readTimeCalendarEraType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendarEraType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142160,7 +142317,7 @@ function readTimeCalendarPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendarPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142235,7 +142392,7 @@ function readTimeCalendarType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCalendarType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142298,7 +142455,7 @@ function readTimeClock(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeClock {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142373,7 +142530,7 @@ function readTimeCoordinateSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCoordinateSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142445,7 +142602,7 @@ function readTimeCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142518,7 +142675,7 @@ function readTimeCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142589,7 +142746,7 @@ function readTimeCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142661,7 +142818,7 @@ function readTimeEdge(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeEdge {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142739,7 +142896,7 @@ function readTimeEdgePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeEdgePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142814,7 +142971,7 @@ function readTimeEdgeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeEdgeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142891,7 +143048,7 @@ function readTimeInstant(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeInstant {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -142961,7 +143118,7 @@ function readTimeInstantPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeInstantPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143036,7 +143193,7 @@ function readTimeInstantType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeInstantType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143105,7 +143262,7 @@ function readTimeInterval(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeInterval {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["unit", "radix", "factor"], true, options);
@@ -143141,7 +143298,7 @@ function readTimeIntervalLengthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeIntervalLengthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["unit", "radix", "factor"], true, options);
@@ -143176,7 +143333,7 @@ function readTimeNode(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeNode {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143262,7 +143419,7 @@ function readTimeNodePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeNodePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143337,7 +143494,7 @@ function readTimeNodeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeNodeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143422,7 +143579,7 @@ function readTimeOrdinalEra(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeOrdinalEra {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143512,7 +143669,7 @@ function readTimeOrdinalEraPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeOrdinalEraPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143587,7 +143744,7 @@ function readTimeOrdinalEraType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeOrdinalEraType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143676,7 +143833,7 @@ function readTimeOrdinalReferenceSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeOrdinalReferenceSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143740,7 +143897,7 @@ function readTimePeriod(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePeriod {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143837,7 +143994,7 @@ function readTimePeriodPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePeriodPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -143912,7 +144069,7 @@ function readTimePeriodType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePeriodType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144008,7 +144165,7 @@ function readTimePosition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePosition {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["frame", "calendarEraName", "indeterminatePosition"], true, options);
@@ -144046,7 +144203,7 @@ function readTimePositionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePositionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["frame", "calendarEraName", "indeterminatePosition"], true, options);
@@ -144083,7 +144240,7 @@ function readTimePrimitivePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimePrimitivePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144174,7 +144331,7 @@ function readTimeReferenceSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeReferenceSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144233,7 +144390,7 @@ function readTimesheet(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Timesheet {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144351,7 +144508,7 @@ function readTimesheetPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimesheetPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144379,7 +144536,7 @@ function readTimesheetType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimesheetType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144496,7 +144653,7 @@ function readTimesheetTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimesheetTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -144520,7 +144677,7 @@ function readTimeTopologyComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeTopologyComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144580,7 +144737,7 @@ function readTimeTopologyPrimitivePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeTopologyPrimitivePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144665,7 +144822,7 @@ function readTimeTypeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeTypeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -144692,7 +144849,7 @@ function readTimeTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TimeTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -144719,7 +144876,7 @@ function readTin(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Tin {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144830,7 +144987,7 @@ function readTinTypeControlPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TinTypeControlPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144869,7 +145026,7 @@ function readTMPeriodDurationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TMPeriodDurationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144899,7 +145056,7 @@ function readTMPrimitivePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TMPrimitivePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -144985,7 +145142,7 @@ function readTopoComplex(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoComplex {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145079,7 +145236,7 @@ function readTopoComplexProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoComplexProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145150,7 +145307,7 @@ function readTopoComplexPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoComplexPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145220,7 +145377,7 @@ function readTopoComplexType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoComplexType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145313,7 +145470,7 @@ function readTopoCurve(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoCurve {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145378,7 +145535,7 @@ function readTopoCurveProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoCurveProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145407,7 +145564,7 @@ function readTopoCurveType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoCurveType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145471,7 +145628,7 @@ function readTopoPoint(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPoint {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145529,7 +145686,7 @@ function readTopoPointProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPointProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145558,7 +145715,7 @@ function readTopoPointType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPointType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145615,7 +145772,7 @@ function readTopoPrimitiveArrayAssociationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPrimitiveArrayAssociationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145660,7 +145817,7 @@ function readTopoPrimitiveMember(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPrimitiveMember {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145752,7 +145909,7 @@ function readTopoPrimitiveMembers(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPrimitiveMembers {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145798,7 +145955,7 @@ function readTopoPrimitiveMemberType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoPrimitiveMemberType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145889,7 +146046,7 @@ function readTopoSolid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSolid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -145971,7 +146128,7 @@ function readTopoSolidPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSolidPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146046,7 +146203,7 @@ function readTopoSolidType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSolidType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146127,7 +146284,7 @@ function readTopoSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146192,7 +146349,7 @@ function readTopoSurfaceProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSurfaceProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146221,7 +146378,7 @@ function readTopoSurfaceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoSurfaceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146285,7 +146442,7 @@ function readTopoVolume(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoVolume {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146350,7 +146507,7 @@ function readTopoVolumeProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoVolumeProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146379,7 +146536,7 @@ function readTopoVolumeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TopoVolumeType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146443,7 +146600,7 @@ function readTouchDownLiftOff(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOff {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146499,7 +146656,7 @@ function readTouchDownLiftOffContamination(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffContamination {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146606,7 +146763,7 @@ function readTouchDownLiftOffContaminationPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffContaminationPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146634,7 +146791,7 @@ function readTouchDownLiftOffContaminationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffContaminationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146740,7 +146897,7 @@ function readTouchDownLiftOffContaminationTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffContaminationTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -146764,7 +146921,7 @@ function readTouchDownLiftOffLightSystem(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffLightSystem {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146820,7 +146977,7 @@ function readTouchDownLiftOffLightSystemTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffLightSystemTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146923,7 +147080,7 @@ function readTouchDownLiftOffLightSystemTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffLightSystemTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -146951,7 +147108,7 @@ function readTouchDownLiftOffLightSystemTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffLightSystemTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147053,7 +147210,7 @@ function readTouchDownLiftOffLightSystemTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffLightSystemTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -147077,7 +147234,7 @@ function readTouchDownLiftOffMarking(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffMarking {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147133,7 +147290,7 @@ function readTouchDownLiftOffMarkingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffMarkingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147224,7 +147381,7 @@ function readTouchDownLiftOffMarkingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffMarkingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147252,7 +147409,7 @@ function readTouchDownLiftOffMarkingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffMarkingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147342,7 +147499,7 @@ function readTouchDownLiftOffMarkingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffMarkingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -147366,7 +147523,7 @@ function readTouchDownLiftOffPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -147435,7 +147592,7 @@ function readTouchDownLiftOffSafeArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffSafeArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147491,7 +147648,7 @@ function readTouchDownLiftOffSafeAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffSafeAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147590,7 +147747,7 @@ function readTouchDownLiftOffSafeAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffSafeAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147618,7 +147775,7 @@ function readTouchDownLiftOffSafeAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffSafeAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147716,7 +147873,7 @@ function readTouchDownLiftOffSafeAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffSafeAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -147740,7 +147897,7 @@ function readTouchDownLiftOffTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147875,7 +148032,7 @@ function readTouchDownLiftOffTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -147903,7 +148060,7 @@ function readTouchDownLiftOffTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148037,7 +148194,7 @@ function readTouchDownLiftOffTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TouchDownLiftOffTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -148061,7 +148218,7 @@ function readTrack(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Track {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148486,7 +148643,7 @@ function readTransformation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Transformation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148598,7 +148755,7 @@ function readTransformationRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TransformationRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148669,7 +148826,7 @@ function readTransformationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TransformationType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148780,7 +148937,7 @@ function readTriangle(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Triangle {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148809,7 +148966,7 @@ function readTrianglePatches(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TrianglePatches {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148856,7 +149013,7 @@ function readTriangulatedSurface(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TriangulatedSurface {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -148947,7 +149104,7 @@ function readTupleList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TupleList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["decimal", "cs", "ts"], true, options);
@@ -148985,7 +149142,7 @@ function readTypeName(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TypeName {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149030,7 +149187,7 @@ function readTypeNamePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TypeNamePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149100,7 +149257,7 @@ function readTypeNameType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.TypeNameType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149144,7 +149301,7 @@ function readUnit(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Unit {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149200,7 +149357,7 @@ function readUnitAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149262,7 +149419,7 @@ function readUnitAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149290,7 +149447,7 @@ function readUnitAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149351,7 +149508,7 @@ function readUnitAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -149375,7 +149532,7 @@ function readUnitDefinition(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitDefinition {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149446,7 +149603,7 @@ function readUnitDependency(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitDependency {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149499,7 +149656,7 @@ function readUnitDependencyPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitDependencyPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149527,7 +149684,7 @@ function readUnitDependencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitDependencyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149579,7 +149736,7 @@ function readUnitDependencyTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitDependencyTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -149603,7 +149760,7 @@ function readUnitOfMeasure(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitOfMeasure {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], false, options);
@@ -149626,7 +149783,7 @@ function readUnitOfMeasurePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitOfMeasurePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149712,7 +149869,7 @@ function readUnitPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -149781,7 +149938,7 @@ function readUnitTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149906,7 +150063,7 @@ function readUnitTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -149934,7 +150091,7 @@ function readUnitTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150058,7 +150215,7 @@ function readUnitTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnitTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -150082,7 +150239,7 @@ function readUnlimitedInteger(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnlimitedInteger {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["isInfinite"], true, options);
@@ -150110,7 +150267,7 @@ function readUnlimitedIntegerPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnlimitedIntegerPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150140,7 +150297,7 @@ function readUnlimitedIntegerType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnlimitedIntegerType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["isInfinite"], true, options);
@@ -150167,7 +150324,7 @@ function readUnplannedHolding(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHolding {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150223,7 +150380,7 @@ function readUnplannedHoldingPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHoldingPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -150292,7 +150449,7 @@ function readUnplannedHoldingTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHoldingTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150381,7 +150538,7 @@ function readUnplannedHoldingTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHoldingTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150409,7 +150566,7 @@ function readUnplannedHoldingTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHoldingTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150497,7 +150654,7 @@ function readUnplannedHoldingTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UnplannedHoldingTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -150521,7 +150678,7 @@ function readUomLengthPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UomLengthPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150607,7 +150764,7 @@ function readURLPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.URLPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150637,7 +150794,7 @@ function readUserDefinedCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UserDefinedCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150710,7 +150867,7 @@ function readUserDefinedCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UserDefinedCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150781,7 +150938,7 @@ function readUserDefinedCSPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UserDefinedCSPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150851,7 +151008,7 @@ function readUserDefinedCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UserDefinedCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150922,7 +151079,7 @@ function readUserDefinedCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UserDefinedCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -150994,7 +151151,7 @@ function readUsesAffineCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesAffineCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151065,7 +151222,7 @@ function readUsesAxis(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesAxis {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151136,7 +151293,7 @@ function readUsesCartesianCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesCartesianCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151207,7 +151364,7 @@ function readUsesCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151318,7 +151475,7 @@ function readUsesEllipsoid(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesEllipsoid {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151389,7 +151546,7 @@ function readUsesEllipsoidalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesEllipsoidalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151460,7 +151617,7 @@ function readUsesEngineeringDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesEngineeringDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151531,7 +151688,7 @@ function readUsesGeodeticDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesGeodeticDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151602,7 +151759,7 @@ function readUsesImageDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesImageDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151673,7 +151830,7 @@ function readUsesMethod(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesMethod {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151744,7 +151901,7 @@ function readUsesObliqueCartesianCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesObliqueCartesianCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151815,7 +151972,7 @@ function readUsesOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151902,7 +152059,7 @@ function readUsesParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -151983,7 +152140,7 @@ function readUsesPrimeMeridian(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesPrimeMeridian {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152054,7 +152211,7 @@ function readUsesSingleOperation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesSingleOperation {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152141,7 +152298,7 @@ function readUsesSphericalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesSphericalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152212,7 +152369,7 @@ function readUsesTemporalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesTemporalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152283,7 +152440,7 @@ function readUsesTemporalDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesTemporalDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152354,7 +152511,7 @@ function readUsesTimeCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesTimeCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152425,7 +152582,7 @@ function readUsesValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesValue {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152459,7 +152616,7 @@ function readUsesVerticalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesVerticalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152530,7 +152687,7 @@ function readUsesVerticalDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.UsesVerticalDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -152601,7 +152758,7 @@ function readUsing(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Using {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -153110,7 +153267,7 @@ function readValAngleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValAngleType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "accuracy"], true, options);
@@ -153142,7 +153299,7 @@ function readValBearingType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValBearingType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "accuracy"], true, options);
@@ -153174,7 +153331,7 @@ function readValChannelNumberType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValChannelNumberType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153201,7 +153358,7 @@ function readValDepthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValDepthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "accuracy", "nilReason"], true, options);
@@ -153238,7 +153395,7 @@ function readValDistanceSignedType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValDistanceSignedType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "accuracy", "nilReason"], true, options);
@@ -153275,7 +153432,7 @@ function readValDistanceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValDistanceType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "accuracy", "nilReason"], true, options);
@@ -153312,7 +153469,7 @@ function readValDistanceVerticalType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValDistanceVerticalType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "accuracy", "nilReason"], true, options);
@@ -153349,7 +153506,7 @@ function readValDurationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValDurationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153381,7 +153538,7 @@ function readValFLType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValFLType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153413,7 +153570,7 @@ function readValFrequencyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValFrequencyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153445,7 +153602,7 @@ function readValFrictionType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValFrictionType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153472,7 +153629,7 @@ function readValHexType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValHexType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153499,7 +153656,7 @@ function readValidTime(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValidTime {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -153591,7 +153748,7 @@ function readValLCNType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValLCNType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153618,7 +153775,7 @@ function readValLightIntensityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValLightIntensityType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153650,7 +153807,7 @@ function readValMagneticVariationChangeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValMagneticVariationChangeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "accuracy"], true, options);
@@ -153682,7 +153839,7 @@ function readValMagneticVariationType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValMagneticVariationType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "accuracy"], true, options);
@@ -153714,7 +153871,7 @@ function readValNavigationAccuracyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValNavigationAccuracyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153741,7 +153898,7 @@ function readValPavementStrengthType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValPavementStrengthType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153768,7 +153925,7 @@ function readValPercentType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValPercentType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason"], true, options);
@@ -153795,7 +153952,7 @@ function readValPowerType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValPowerType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153827,7 +153984,7 @@ function readValPressureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValPressureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153859,7 +154016,7 @@ function readValSlopeType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValSlopeType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["nilReason", "accuracy"], true, options);
@@ -153891,7 +154048,7 @@ function readValSpeedType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValSpeedType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -153923,7 +154080,7 @@ function readValTemperatureType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValTemperatureType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "accuracy", "nilReason"], true, options);
@@ -153960,7 +154117,7 @@ function readValue(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Value {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -153986,7 +154143,7 @@ function readValueArray(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueArray {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154068,7 +154225,7 @@ function readValueArrayPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueArrayPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154265,7 +154422,7 @@ function readValueArrayType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueArrayType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154346,7 +154503,7 @@ function readValueComponent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueComponent {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154612,7 +154769,7 @@ function readValueComponents(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueComponents {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154810,7 +154967,7 @@ function readValueList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueList {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -154836,7 +154993,7 @@ function readValueOfParameter(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueOfParameter {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -154907,7 +155064,7 @@ function readValueProperty(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValueProperty {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155173,7 +155330,7 @@ function readValuePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValuePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155438,7 +155595,7 @@ function readValuesOfGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValuesOfGroup {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155509,7 +155666,7 @@ function readValWeightType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.ValWeightType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom", "nilReason"], true, options);
@@ -155541,7 +155698,7 @@ function readVDBAntenna(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VDBAntenna {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155609,7 +155766,7 @@ function readVDBAntennaPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VDBAntennaPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155637,7 +155794,7 @@ function readVDBAntennaType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VDBAntennaType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155704,7 +155861,7 @@ function readVDBAntennaTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VDBAntennaTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -155728,7 +155885,7 @@ function readVector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.Vector {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -155771,7 +155928,7 @@ function readVectorType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VectorType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -155813,7 +155970,7 @@ function readVectorTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VectorTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["srsName", "srsDimension", "axisLabels", "uomLabels"], true, options);
@@ -155857,7 +156014,7 @@ function readVerticalCRS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCRS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -155951,7 +156108,7 @@ function readVerticalCRSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCRSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156022,7 +156179,7 @@ function readVerticalCRSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCRSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156115,7 +156272,7 @@ function readVerticalCS(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCS {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156188,7 +156345,7 @@ function readVerticalCSElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCSElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156259,7 +156416,7 @@ function readVerticalCSRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCSRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156330,7 +156487,7 @@ function readVerticalCSType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalCSType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156402,7 +156559,7 @@ function readVerticalDatum(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalDatum {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156488,7 +156645,7 @@ function readVerticalDatumElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalDatumElement {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156559,7 +156716,7 @@ function readVerticalDatumRef(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalDatumRef {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156630,7 +156787,7 @@ function readVerticalDatumType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalDatumType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156715,7 +156872,7 @@ function readVerticalStructure(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructure {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156771,7 +156928,7 @@ function readVerticalStructureLightingStatus(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureLightingStatus {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156833,7 +156990,7 @@ function readVerticalStructureLightingStatusPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureLightingStatusPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156861,7 +157018,7 @@ function readVerticalStructureLightingStatusType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureLightingStatusType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -156922,7 +157079,7 @@ function readVerticalStructureLightingStatusTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureLightingStatusTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -156946,7 +157103,7 @@ function readVerticalStructurePart(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructurePart {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157080,7 +157237,7 @@ function readVerticalStructurePartPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructurePartPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157108,7 +157265,7 @@ function readVerticalStructurePartType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructurePartType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157241,7 +157398,7 @@ function readVerticalStructurePartTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructurePartTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -157265,7 +157422,7 @@ function readVerticalStructurePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructurePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -157334,7 +157491,7 @@ function readVerticalStructureTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157543,7 +157700,7 @@ function readVerticalStructureTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157571,7 +157728,7 @@ function readVerticalStructureTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157779,7 +157936,7 @@ function readVerticalStructureTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VerticalStructureTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -157803,7 +157960,7 @@ function readVisualGlideSlopeIndicator(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VisualGlideSlopeIndicator {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -157859,7 +158016,7 @@ function readVisualGlideSlopeIndicatorTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VisualGlideSlopeIndicatorTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158002,7 +158159,7 @@ function readVisualGlideSlopeIndicatorTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VisualGlideSlopeIndicatorTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158030,7 +158187,7 @@ function readVisualGlideSlopeIndicatorTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VisualGlideSlopeIndicatorTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158172,7 +158329,7 @@ function readVisualGlideSlopeIndicatorTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VisualGlideSlopeIndicatorTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -158196,7 +158353,7 @@ function readVolumeTypeTyped(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VolumeTypeTyped {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["uom"], true, options);
@@ -158223,7 +158380,7 @@ function readVOR(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VOR {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158279,7 +158436,7 @@ function readVORPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VORPropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -158348,7 +158505,7 @@ function readVORTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VORTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158493,7 +158650,7 @@ function readVORTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VORTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158521,7 +158678,7 @@ function readVORTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VORTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158665,7 +158822,7 @@ function readVORTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.VORTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -158689,7 +158846,7 @@ function readWaterBody(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WaterBody {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158745,7 +158902,7 @@ function readWaterBodyTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WaterBodyTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158821,7 +158978,7 @@ function readWaterBodyTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WaterBodyTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158849,7 +159006,7 @@ function readWaterBodyTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WaterBodyTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -158924,7 +159081,7 @@ function readWaterBodyTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WaterBodyTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -158948,7 +159105,7 @@ function readWeatherSource(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSource {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159004,7 +159161,7 @@ function readWeatherSourceAvailability(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceAvailability {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159066,7 +159223,7 @@ function readWeatherSourceAvailabilityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceAvailabilityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159094,7 +159251,7 @@ function readWeatherSourceAvailabilityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceAvailabilityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159155,7 +159312,7 @@ function readWeatherSourceAvailabilityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceAvailabilityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -159179,7 +159336,7 @@ function readWeatherSourcePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourcePropertyType {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns", N0, N1, N2, N3, N4, N5, N6, "nilReason", N7], false, options);
@@ -159248,7 +159405,7 @@ function readWeatherSourceTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159334,7 +159491,7 @@ function readWeatherSourceTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159362,7 +159519,7 @@ function readWeatherSourceTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159447,7 +159604,7 @@ function readWeatherSourceTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WeatherSourceTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -159471,7 +159628,7 @@ function readWorkArea(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkArea {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159527,7 +159684,7 @@ function readWorkareaActivity(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkareaActivity {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159589,7 +159746,7 @@ function readWorkareaActivityPropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkareaActivityPropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159617,7 +159774,7 @@ function readWorkareaActivityType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkareaActivityType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159678,7 +159835,7 @@ function readWorkareaActivityTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkareaActivityTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -159702,7 +159859,7 @@ function readWorkAreaTimeSlice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkAreaTimeSlice {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159793,7 +159950,7 @@ function readWorkAreaTimeSlicePropertyType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkAreaTimeSlicePropertyType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159821,7 +159978,7 @@ function readWorkAreaTimeSliceType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkAreaTimeSliceType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {
@@ -159911,7 +160068,7 @@ function readWorkAreaTimeSliceTypeExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.WorkAreaTimeSliceTypeExtension {
   if (options.onReport !== undefined) {
     reportUnread(element, childElements(element, scope, options), path, scope, [], ["owns"], false, options);
@@ -159935,7 +160092,7 @@ function readXHTMLType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $aixm52.XHTMLType {
   const children = childElements(element, scope, options);
   if (options.onReport !== undefined) {

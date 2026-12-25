@@ -34,7 +34,7 @@ no comparison, as above. `detectAixmVersion(xml, adapter)` tells what the docume
 
 ## A faster adapter
 
-`@xmlez/adapter-sax` reads the same documents in about half of the time. It needs Node.js 22
+`@xmlez/adapter-sax` reads the same documents in less than half of the time. It needs Node.js 22
 or later, and is stricter about XML that is not well-formed. Pass its `saxAdapter` in place
 of `fastXmlParserAdapter`:
 
@@ -150,4 +150,5 @@ const document = parseAixm(xml, fastXmlParserAdapter, {
 });
 ```
 
-This also leaves out whatever else is not valid, so look at the reports.
+This also leaves out whatever else is not valid, so look at the reports. `errors: "ignore"`
+reads the same without making them.
