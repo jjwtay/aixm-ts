@@ -14,6 +14,9 @@ const KNOWN = [
   { npm: "@miikad/aixm-reader" },
   { repo: "openAIP/openaip-aixm-to-geojson" },
   { npm: "@mrfentmen/aixm-mcp" },
+  { repo: "rodoni/olayer" },
+  // A client for the NOTAM service of the FAA, which returns AIXM as text.
+  { npm: "faa-nms-api", repo: "DimaD16/faa-nms-api" },
   // Apps, not libraries.
   { repo: "totop275/aixm-viewer" },
   { repo: "paolosangiovanni/aixm-map-viewer" },
