@@ -48,6 +48,16 @@ const document = parseAixm(xml, saxAdapter);
 [Its README](https://github.com/jjwtay/xmlez/tree/main/packages/adapter-sax#readme) lists
 where the two differ.
 
+## In the browser
+
+Use `saxAdapter` of `@xmlez/adapter-sax` in a web page or a web worker, as above.
+`fastXmlParserAdapter` does not load there: it fails with
+[`Buffer is not defined`](https://github.com/jjwtay/xmlez/issues/29), unless your
+application has a stand-in for the `Buffer` of Node.js.
+
+In a page, but not in a worker, `domParserAdapter` of `@xmlez/adapter-domparser` works too.
+It uses the `DOMParser` of the browser, and is slower.
+
 ## Time slices and links
 
 A feature has its properties in time slices, and links to other features by UUID.
