@@ -55,7 +55,7 @@
   "dependencies": {
     "@aixm-ts/aixm511": "0.3.0",
     "@aixm-ts/aixm52": "0.3.0",
-    "@xmlez/adapter": "^0.15.0"
+    "@xmlez/adapter": "^0.16.0"
   },
   "engines": {
     "node": ">=20"

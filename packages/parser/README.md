@@ -103,7 +103,7 @@ find out. In particular:
 - **`nilReason`:** an element with `xsi:nil="true"` is read as `null`, without the
   `nilReason` that says why it has no value, such as `unknown` or `inapplicable`. AIXM
   uses it a lot. What is built from the result does not have it. Other attributes of
-  such an element are lost too, such as an `xlink:href`.
+  such an element are lost too, such as an `xlink:href` or an `xsi:type`.
 - **What the schema does not have:** it is left out, except for extensions.
 
 The `xsi:schemaLocation` of a document is left out without a report.
