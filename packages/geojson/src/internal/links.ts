@@ -35,14 +35,25 @@ function collect(value: unknown, outer: string | undefined, found: Map<string, T
   }
 }
 
-/** Finds geometries of `message` by id. It is gone through when the first is asked for. */
-export function geometryFinder(message: object, srsName: string | undefined): FindGeometry {
-  let found: Map<string, Target> | undefined;
-  return (id) => {
-    if (found === undefined) {
-      found = new Map();
-      collect(message, srsName, found);
+/**
+ * Finds geometries by id: in `feature` first, and then in all of `message`. An id is of
+ * one file only, and a message can be put together from several. Each is gone through
+ * when the first is asked for.
+ */
+export function geometryFinder(
+  message: object,
+  srsName: string | undefined,
+): (feature: object) => FindGeometry {
+  const indexes = new Map<object, ReadonlyMap<string, Target>>();
+  function indexOf(object: object): ReadonlyMap<string, Target> {
+    const known = indexes.get(object);
+    if (known !== undefined) {
+      return known;
     }
-    return found.get(id);
-  };
+    const found = new Map<string, Target>();
+    collect(object, srsName, found);
+    indexes.set(object, found);
+    return found;
+  }
+  return (feature) => (id) => indexOf(feature).get(id) ?? indexOf(message).get(id);
 }

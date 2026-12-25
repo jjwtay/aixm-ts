@@ -15,6 +15,7 @@ import * as geojson from "@aixm-ts/geojson";
 import * as parser from "@aixm-ts/parser";
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
 import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "@aixm-ts/parser/aixm52";
+import { stateAt } from "@aixm-ts/parser/features";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 
 const resolved = import.meta.resolve("@aixm-ts/parser");
@@ -54,5 +55,10 @@ const AIRPORT = "../packages/parser/tests/fixtures/donlon-2025/Donlon_EADH_Airpo
 const airport = readFileSync(new URL(AIRPORT, import.meta.url), "utf8");
 const { features } = geojson.toGeoJson(parseAIXMBasicMessage(airport, adapter));
 assert.ok(features.some(({ geometry }) => geometry?.type === "Point"));
+
+assert.equal(stateAt, parser.stateAt);
+const state = geojson.toGeoJson(parseAIXMBasicMessage(airport, adapter), { date: new Date() });
+assert.ok(state.features.every(({ properties }) => properties.interpretation === "SNAPSHOT"));
+assert.ok(state.features.length > 0);
 
 console.log(`The built packages work in Node.js ${process.version}.`);

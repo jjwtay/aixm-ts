@@ -47,9 +47,34 @@ geojson.features[0].properties;
   has beside its positions, such as `elevation`, is at the path itself.
 - **Values** are as the parser gives them. One with a `uom` is an object with `uom` and
   `value`, and one with `xsi:nil` is `null`.
-- **Time slices are not merged.** A digital NOTAM can have the `BASELINE` and the
-  `TEMPDELTA` of one feature: compare `interpretation` and `validTime`.
+- **Time slices are not merged** without the option `date`. A digital NOTAM can have the
+  `BASELINE` and the `TEMPDELTA` of one feature: compare `interpretation` and `validTime`.
 - **There is no `id`,** since several features can come from one AIXM feature.
+
+## The state at a date
+
+With the option `date` there is one state of each AIXM feature in the place of its time
+slices: the baseline, with the temporary changes in it. A digital NOTAM often comes without
+the baseline, so put the members of both messages together:
+
+```ts
+const message = {
+  ...airports.message,
+  hasMember: [...airports.message.hasMember, ...notam.message.hasMember],
+};
+const now = toGeoJson(message, { date: new Date() });
+
+now.features[0].properties["@changes"]; // ["availability"]
+```
+
+- **`@changes`** has the names of the properties that are temporary. There is none when
+  nothing is.
+- **A feature without a baseline then** is left out, and `onReport` is called. It is also
+  called for a permanent change that the baseline does not have yet.
+
+Both messages have to be of the same version of the types. A link to a geometry, such as
+`#p1`, is followed in its own feature first, since two files can have the same `gml:id`. The rules are those of
+[`stateAt`](../parser#the-state-at-a-moment) of `@aixm-ts/parser`.
 
 ## Geometries
 
