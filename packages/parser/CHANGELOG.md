@@ -1,5 +1,13 @@
 # @aixm-ts/parser
 
+## 0.4.1
+
+### Patch Changes
+
+- b0a8d2f: The README says which adapter to use in a browser: `saxAdapter` of `@xmlez/adapter-sax`, since `fastXmlParserAdapter` does not load there.
+- @aixm-ts/aixm511@0.4.1
+  - @aixm-ts/aixm52@0.4.1
+
 ## 0.4.0
 
 ### Patch Changes

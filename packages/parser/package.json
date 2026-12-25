@@ -1,6 +1,6 @@
 {
   "name": "@aixm-ts/parser",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Parse and build AIXM as typed objects.",
   "keywords": [
     "aixm",
@@ -53,8 +53,8 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@aixm-ts/aixm511": "0.4.0",
-    "@aixm-ts/aixm52": "0.4.0",
+    "@aixm-ts/aixm511": "0.4.1",
+    "@aixm-ts/aixm52": "0.4.1",
     "@xmlez/adapter": "^0.18.0"
   },
   "engines": {
