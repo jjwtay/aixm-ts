@@ -44,6 +44,9 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
+In a browser, use [another adapter](packages/parser#in-the-browser):
+`fastXmlParserAdapter` does not load there.
+
 To GeoJSON, with a feature for each geometry:
 
 ```ts

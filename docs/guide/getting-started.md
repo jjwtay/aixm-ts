@@ -25,6 +25,8 @@ const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
 In Node.js 22 and later there is [a faster adapter](/packages/parser#a-faster-adapter).
+**In a browser** use that one too: `fastXmlParserAdapter`
+[does not load there](/packages/parser#in-the-browser).
 
 To GeoJSON, with a feature for each geometry:
 
