@@ -1,5 +1,14 @@
 # @aixm-ts/parser
 
+## 0.5.1
+
+### Patch Changes
+
+- 55838a0: Later 0.x versions of `@xmlez/adapter` are accepted too, so an install with newer adapters of `@xmlez` does not get further copies of it. With several copies, `error instanceof XmlParseError` is `false` for an error of the adapter.
+- Updated dependencies [55838a0]
+  - @aixm-ts/aixm511@0.5.1
+  - @aixm-ts/aixm52@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes
