@@ -10,8 +10,9 @@ import type {
   ToGeoJsonReport,
 } from "../types.js";
 import { geometryFinder } from "./links.js";
-import { type FoundGeometry, heldIn, propertiesOf } from "./properties.js";
-import { isShape, type Shape, stringOf } from "./shape.js";
+import { type FoundGeometry, propertiesOf } from "./properties.js";
+import { type Shape, stringOf } from "./shape.js";
+import { everySlice, type Member, membersOf, type Slice, stateSlice } from "./slices.js";
 import { toGml } from "./to-gml.js";
 
 /** What the result has of a message, or does not need to have. */
@@ -36,7 +37,8 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * feature whose geometry is `null`. So an airport with a reference point and a
  * boundary gives two, and an airspace one for each of its volumes. `"@geometry"` in
  * the properties tells them apart. The time slices are not merged: compare
- * `interpretation` and `validTime`.
+ * `interpretation` and `validTime`. With the option `date` there is one state of each
+ * AIXM feature in their place, as `stateAt` of `@aixm-ts/parser` gives it.
  *
  * GeoJSON has the longitude first, in WGS 84. Coordinates with the latitude first
  * are turned around, going by the `srsName`. Arcs and circles are written as lines.
@@ -51,7 +53,8 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * @returns The features, in the order of the message.
  * @throws {@link CoordinatesError} when a geometry cannot be converted, unless
  * `errors` is `"report"` or `"ignore"`, and a `TypeError` when it is `"report"`
- * without `onReport`.
+ * without `onReport`. A `RangeError` when `date` is not valid, or, unless `errors` is one
+ * of those two, when the time of a time slice cannot be read with a `date`.
  *
  * @example
  * ```ts
@@ -68,17 +71,25 @@ export function toGeoJson(
   message: AixmMessage,
   options: ToGeoJsonOptions = {},
 ): FeatureCollection<Geometry | null, AixmProperties> {
-  const { axisOrder = "auto", arcSegments = 64, errors = "throw", reproject } = options;
+  const { axisOrder = "auto", arcSegments = 64, errors = "throw", date, reproject } = options;
   const onReport = errors === "ignore" ? undefined : options.onReport;
   if (errors === "report" && onReport === undefined) {
     throw new TypeError('errors: "report" needs the option onReport');
   }
+  if (date !== undefined && Number.isNaN(date.getTime())) {
+    throw new RangeError("the date is not valid");
+  }
   const messageSrsName = boundsSrsName(message) ?? options.srsName;
-  const find = geometryFinder(message, messageSrsName);
+  const findIn = geometryFinder(message, messageSrsName);
 
-  function convert(geometry: Shape, srsName: string | undefined, report: (text: string) => void) {
+  function convert(
+    geometry: Shape,
+    feature: AixmFeature,
+    report: (text: string) => void,
+  ): Geometry | null {
+    const srsName = boundsSrsName(feature) ?? messageSrsName;
     const gml = toGml(geometry, srsName, {
-      find,
+      find: findIn(feature),
       axisOrder,
       arcSegments,
       onLeftOut: (name) => report(`the ${name} of a geometry in the geometry is left out`),
@@ -99,16 +110,14 @@ export function toGeoJson(
     return features[0]?.geometry ?? null;
   }
 
+  /** The GeoJSON of a geometry in the time slice at `slicePlace`. */
   function geometryOf(
     { geometry, path }: FoundGeometry,
-    feature: AixmFeature,
-    slicePath: string,
+    { feature, path: slicePath }: Member,
   ): Geometry | null {
     const place = { path: `${slicePath}.${path}`, feature };
     try {
-      return convert(geometry, boundsSrsName(feature) ?? messageSrsName, (text) =>
-        onReport?.({ ...place, message: text }),
-      );
+      return convert(geometry, feature, (text) => onReport?.({ ...place, message: text }));
     } catch (error) {
       if (!(error instanceof CoordinatesError)) {
         throw error;
@@ -132,46 +141,64 @@ export function toGeoJson(
     }
   }
 
+  /** The time slices to convert of one feature, which can be in several members. */
+  function slicesOf(members: readonly [Member, ...Member[]]): readonly Slice[] {
+    if (date === undefined) {
+      return members.flatMap(everySlice);
+    }
+    try {
+      return stateSlice(members, date, (report) => onReport?.(report));
+    } catch (error) {
+      if (errors === "throw" || !(error instanceof RangeError)) {
+        throw error;
+      }
+      onReport?.({ ...members[0], message: error.message });
+      return [];
+    }
+  }
+
   function featuresOf(
-    feature: AixmFeature,
-    memberPath: string,
+    members: readonly [Member, ...Member[]],
   ): Feature<Geometry | null, AixmProperties>[] {
-    reportOthers(feature, OF_FEATURE, { path: memberPath, feature });
+    for (const place of members) {
+      reportOthers(place.feature, OF_FEATURE, place);
+    }
+    const [{ feature }] = members;
     const identifier = stringOf(feature.identifier?.value);
-    const slices: readonly object[] = feature.timeSlice;
-    return slices.flatMap((property, index): Feature<Geometry | null, AixmProperties>[] => {
-      const slice = isShape(property) ? (heldIn(property) ?? property) : {};
-      const { properties, geometries } = propertiesOf(slice);
+    return slicesOf(members).flatMap((slice): Feature<Geometry | null, AixmProperties>[] => {
+      const { properties, geometries } = propertiesOf(slice.shape);
       const all = {
         "@type": feature.kind,
         ...(identifier === undefined ? {} : { "@identifier": identifier }),
+        ...(slice.changes.length === 0 ? {} : { "@changes": slice.changes }),
       };
       if (geometries.length === 0) {
         return [{ type: "Feature", geometry: null, properties: { ...all, ...properties } }];
       }
       return geometries.map((found) => ({
         type: "Feature",
-        geometry: geometryOf(found, feature, `${memberPath}.timeSlice[${index}]`),
+        geometry: geometryOf(found, slice.placeOf(/^[^.[]*/.exec(found.path)?.[0] ?? "")),
         properties: { ...all, "@geometry": found.path, ...properties },
       }));
     });
   }
 
   reportOthers(message, OF_MESSAGE, { path: "" });
+  const membersAt = membersOf(message, date !== undefined);
   return {
     type: "FeatureCollection",
     features: message.hasMember.flatMap((member, index) => {
-      const path = `hasMember[${index}]`;
       if (member.AbstractAIXMFeature === undefined) {
         const { href } = member;
         const text =
           href === undefined
             ? "there is no feature in the member"
             : `the link to "${href}" is not followed`;
-        onReport?.({ path, message: text });
+        onReport?.({ path: `hasMember[${index}]`, message: text });
         return [];
       }
-      return featuresOf(member.AbstractAIXMFeature, path);
+      const [first, ...others] = membersAt.get(index) ?? [];
+      return first === undefined ? [] : featuresOf([first, ...others]);
     }),
   };
 }

@@ -32,6 +32,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./features": {
+      "@aixm-ts/source": "./src/features.ts",
+      "types": "./dist/features.d.ts",
+      "import": "./dist/features.js"
+    },
     "./aixm511": {
       "@aixm-ts/source": "./src/aixm511.ts",
       "types": "./dist/aixm511.d.ts",

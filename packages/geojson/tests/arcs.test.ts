@@ -150,3 +150,22 @@ describe("links between geometries", () => {
     ]);
   });
 });
+
+/** An airspace whose first volume has the curve "k", and whose second has a link to it. */
+const airspace = (id: string, longitude: number) => {
+  const east = longitude + 1;
+  const square = `<gml:GeodesicString><gml:posList>50 ${longitude} 50 ${east} 51 ${east} 50 ${longitude}</gml:posList></gml:GeodesicString>`;
+  return airspaceXml(surfaceXml(curveXml(square)), surfaceXml('<gml:curveMember xlink:href="#k"/>'))
+    .replace('gml:id="f"', `gml:id="${id}"`)
+    .replace("uuid-f", id);
+};
+
+describe("a link to an id that two features have", () => {
+  it("is to the geometry in its own feature", () => {
+    const { features } = toGeoJson(messageOf(airspace("a", 10), airspace("b", 20)));
+    const begins = features.map(({ geometry }) =>
+      geometry?.type === "Polygon" ? geometry.coordinates[0]?.[0]?.[0] : undefined,
+    );
+    expect(begins).toEqual([10, 10, 20, 20]);
+  });
+});

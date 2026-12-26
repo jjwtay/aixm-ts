@@ -129,6 +129,11 @@ of AIXM. In particular:
 - **What is taken away is `null`,** or `[null]` for a list.
 - **Schedules are not evaluated:** an `availability` with a `timeInterval` stays as it is.
 
+`toGeoJson` of `@aixm-ts/geojson` has the option `date` for a map of these states.
+
+`@aixm-ts/parser/features` has `stateAt`, `timeSlicesAt` and `indexFeatures` without any
+parser. Import them from there when you read with an entry point for one version, as below.
+
 ## One version only
 
 `@aixm-ts/parser/aixm511` has a parse and a build function for each global element of
