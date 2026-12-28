@@ -5,6 +5,9 @@ hero:
   name: aixm-ts
   text: Typed AIXM for TypeScript
   tagline: Types generated from the AIXM schemas, a parser and builder, and GeoJSON. Work in progress.
+  image:
+    src: /logo.svg
+    alt: A runway between the legs of a letter A, shaped like a delta-wing aircraft
   actions:
     - theme: brand
       text: Introduction
