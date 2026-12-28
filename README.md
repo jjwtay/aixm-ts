@@ -1,5 +1,10 @@
 # aixm-ts
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-wordmark-dark.svg">
+  <img src="docs/public/logo-wordmark.svg" alt="aixm-ts logo: a runway between the legs of a letter A, shaped like a delta-wing aircraft" height="80">
+</picture>
+
 Typed AIXM for TypeScript: types generated from the AIXM schemas, a parser and
 builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
