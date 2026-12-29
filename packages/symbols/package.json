@@ -1,6 +1,6 @@
 {
   "name": "@aixm-ts/symbols",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Draws the symbols of aeronautical charts for AIXM features, as SVG or as plain data for a canvas, with the icons of AIXM.",
   "keywords": [
     "aeronautical-charts",
