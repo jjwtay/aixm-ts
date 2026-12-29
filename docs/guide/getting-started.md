@@ -28,6 +28,10 @@ In Node.js 22 and later there is [a faster adapter](/packages/parser#a-faster-ad
 **In a browser** use that one too: `fastXmlParserAdapter`
 [does not load there](/packages/parser#in-the-browser).
 
+**Extensions that are not known and empty values are left out**, and lost when the message is
+written again. `onReport` tells of them. To reject such files, see
+[what is left out by default](/packages/parser#what-is-left-out-by-default).
+
 To GeoJSON, with a feature for each geometry:
 
 ```ts

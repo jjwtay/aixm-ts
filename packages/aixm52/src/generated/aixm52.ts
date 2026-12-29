@@ -3242,6 +3242,7 @@ export interface AbstractRingType extends AbstractCurveType {}
 
 /** A property with the content model of gml:AbstractRingPropertyType encapsulates a ring to represent the surface boundary property of a surface. */
 export interface AbstractRingPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractRing: LinearRing | Ring;
 }
 
@@ -17687,6 +17688,7 @@ export interface AbstractGeneralParameterValueType {}
 
 /** gml:AbstractGeneralParameterValuePropertyType is a  property type for inline association roles to a parameter value or group of parameter values, always containing the values. */
 export interface AbstractGeneralParameterValuePropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractGeneralParameterValue: ParameterValueElement | ParameterValueGroup;
 }
 
@@ -22141,6 +22143,7 @@ export interface SurveyControlPointTimeSliceTypeExtension {
 export interface AbstractUsageConditionType extends AbstractAIXMObjectType {}
 
 export interface UsageConditionPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractUsageCondition: AirportHeliportUsage | ApronAreaUsage | ManoeuvringAreaUsage;
 }
 
@@ -27496,6 +27499,7 @@ export interface RunwaySectionContaminationPropertyType extends AbstractAIXMProp
 export interface AbstractSurfaceContaminationType extends AbstractAIXMObjectType {}
 
 export interface SurfaceContaminationPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractSurfaceContamination: AircraftStandContamination | AirportHeliportContamination | ApronContamination | RunwayContamination | RunwaySectionContamination | TaxiwayContamination | TouchDownLiftOffContamination;
 }
 
@@ -31447,6 +31451,7 @@ export interface PointReferencePropertyType extends AbstractAIXMPropertyType {
 export interface AbstractSegmentPointType extends AbstractAIXMObjectType {}
 
 export interface SegmentPointPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractSegmentPoint: AerialRefuellingPoint | EnRouteSegmentPoint | TerminalSegmentPoint;
 }
 
@@ -36583,6 +36588,7 @@ export interface AirspaceBorderCrossingPropertyType extends AbstractAIXMProperty
 export interface AbstractDirectFlightType extends AbstractAIXMObjectType {}
 
 export interface DirectFlightPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractDirectFlight: DirectFlightClass | DirectFlightSegment;
 }
 
@@ -39394,6 +39400,7 @@ export interface RadioFrequencyAreaTimeSliceTypeExtension {
 export interface AbstractPropertiesWithScheduleType extends AbstractAIXMObjectType {}
 
 export interface PropertiesWithSchedulePropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractPropertiesWithSchedule: AirportHeliportAvailability | AirportHeliportResponsibilityOrganisation | ConditionCombination | WeatherSourceAvailability | WorkareaActivity | ApronAreaAvailability | GroundLightingAvailability | AirportSignStatus | ManoeuvringAreaAvailability | RunwayDeclaredDistanceValue | AirspaceActivation | AirspaceLayerClass | NavaidEquipmentMonitoring | NavaidOperationalStatus | SpecialNavigationStationStatus | PointUsage | SatelliteApproachOperation | SatelliteServiceArea | VerticalStructureLightingStatus | VerticalStructurePart | UnitAvailability | CirclingRestriction | ProcedureAvailability | RouteAvailability | FlightConditionCombination | RadioCommunicationOperationalStatus | ServiceOperationalStatus | OnlineContact | PostalAddress | TelephoneContact | LightElementStatus;
 }
 

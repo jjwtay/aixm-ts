@@ -82,8 +82,10 @@ describe("parseAIXMBasicMessage", () => {
       "urn:vendor",
     );
 
-    it("rejects the message by default", () => {
-      expect(() => parseAIXMBasicMessage(xml, adapter)).toThrow(/extension\[0\]/);
+    it("rejects the message with unknownMembers: error", () => {
+      expect(() => parseAIXMBasicMessage(xml, adapter, { unknownMembers: "error" })).toThrow(
+        /extension\[0\]/,
+      );
     });
 
     it("leaves out the extension only, and tells it, with errors: report", () => {

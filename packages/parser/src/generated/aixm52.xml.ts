@@ -1006,6 +1006,63 @@ function firstReadable<T>(
   return value;
 }
 
+class UnknownMemberError extends XmlDataError {}
+
+function openMember<T>(
+  value: T | undefined,
+  children: readonly Child[],
+  path: string,
+  members: readonly string[],
+  known: readonly string[],
+  options: Reading,
+): T | UnknownMemberError {
+  if (value !== undefined) {
+    return value;
+  }
+  const unknown = children.filter((child) => !known.some((name) => is(child, name)));
+  if (
+    options.given.unknownMembers === "leaveOut" &&
+    !options.recovers &&
+    unknown.length > 0 &&
+    unknown.every((child) => isForeign(child)) &&
+    !children.some((child) => members.some((name) => is(child, name)))
+  ) {
+    return new UnknownMemberError(path, "missing required value");
+  }
+  return fail(path, "missing required value");
+}
+
+function isForeign({ name }: Child): boolean {
+  const uri = name.slice(1, name.lastIndexOf("}"));
+  return uri !== "" && !KNOWN_NAMESPACES.includes(uri);
+}
+
+function orUnknownMember<T>(read: Read<T>): Read<T | UnknownMemberError> {
+  return (element, path, scope, options) => {
+    try {
+      return read(element, path, scope, options);
+    } catch (error) {
+      if (error instanceof UnknownMemberError) {
+        return error;
+      }
+      throw error;
+    }
+  };
+}
+
+function unlessUnknownMember<T>(read: Read<T>): Read<T | undefined> {
+  return (element, path, scope, options) => {
+    try {
+      return read(element, path, scope, options);
+    } catch (error) {
+      if (error instanceof UnknownMemberError) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+}
+
 /** The prefixes a document is written with. */
 interface Names {
   /** Whether an option changes them. */
@@ -1397,6 +1454,8 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
 }
 
 const NAMESPACES: Scope = {"gml":"http://www.opengis.net/gml/3.2","aixm":"http://www.aixm.aero/schema/5.2","message":"http://www.aixm.aero/schema/5.2/message","gco":"http://www.isotc211.org/2005/gco","gmd":"http://www.isotc211.org/2005/gmd","gts":"http://www.isotc211.org/2005/gts","xlink":"http://www.w3.org/1999/xlink","xsi":"http://www.w3.org/2001/XMLSchema-instance"};
+
+const KNOWN_NAMESPACES: readonly string[] = ["http://www.opengis.net/gml/3.2","http://www.w3.org/1999/xlink","http://www.aixm.aero/schema/5.2","http://www.w3.org/2001/XMLSchema-instance","http://www.aixm.aero/schema/5.2/message","http://www.isotc211.org/2005/gco","http://www.isotc211.org/2005/gmd","http://www.isotc211.org/2005/gts"];
 
 const N0 = "{http://www.w3.org/1999/xlink}type";
 const N1 = "{http://www.w3.org/1999/xlink}href";
@@ -3892,7 +3951,10 @@ function readAbstractRingPropertyType(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
   };
@@ -38907,7 +38969,7 @@ function readConversion(
   const v8 = many(children, path, N922, scalarElement(scalarString), options);
   const v9 = many(children, path, N926, readCoordinateOperationAccuracy, options);
   const v10 = required(oneOf<$aixm52.Method | $aixm52.UsesMethod>(children, path, { [N946]: readMethod, [N947]: readUsesMethod }, options, true), path);
-  const v11 = choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue>(children, path, { [N948]: readParameterValue, [N949]: readUsesValue, [N950]: readIncludesValue }, options);
+  const v11 = present(choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue | undefined>(children, path, { [N948]: unlessUnknownMember(readParameterValue), [N949]: unlessUnknownMember(readUsesValue), [N950]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -39219,7 +39281,7 @@ function readConversionType(
   const v8 = many(children, path, N922, scalarElement(scalarString), options);
   const v9 = many(children, path, N926, readCoordinateOperationAccuracy, options);
   const v10 = required(oneOf<$aixm52.Method | $aixm52.UsesMethod>(children, path, { [N946]: readMethod, [N947]: readUsesMethod }, options, true), path);
-  const v11 = choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue>(children, path, { [N948]: readParameterValue, [N949]: readUsesValue, [N950]: readIncludesValue }, options);
+  const v11 = present(choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue | undefined>(children, path, { [N948]: unlessUnknownMember(readParameterValue), [N949]: unlessUnknownMember(readUsesValue), [N950]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -46924,7 +46986,10 @@ function readDirectFlightPropertyType(
     reportUnread(element, children, path, scope, [N1015, N1016], ["nilReason"], false, options);
   }
   const v0 = attribute(element, "nilReason", path, scalarString, options);
-  const v1 = required(oneOf<$aixm52.DirectFlightClass | $aixm52.DirectFlightSegment>(children, path, { [N1015]: readDirectFlightClass, [N1016]: readDirectFlightSegment }, options, true), path);
+  const v1 = openMember(oneOf<$aixm52.DirectFlightClass | $aixm52.DirectFlightSegment>(children, path, { [N1015]: readDirectFlightClass, [N1016]: readDirectFlightSegment }, options, true), children, path, [N1015, N1016], [N1015, N1016], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     nilReason: v0,
     AbstractDirectFlight: v1,
@@ -57047,7 +57112,10 @@ function readExterior(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
     kind: "exterior",
@@ -62994,7 +63062,7 @@ function readFlightConditionElement(
   const v4 = one(children, path, N1254, nillable(readAircraftCharacteristicPropertyType), options);
   const v5 = one(children, path, N1255, nillable(readFlightCharacteristicPropertyType), options);
   const v6 = one(children, path, N1256, nillable(readFlightConditionCombinationPropertyType), options);
-  const v7 = one(children, path, N1257, nillable(readDirectFlightPropertyType), options);
+  const v7 = one(children, path, N1257, nillable(unlessUnknownMember(readDirectFlightPropertyType)), options);
   const v8 = one(children, path, N1258, nillable(readAirspaceBorderCrossingPropertyType), options);
   const v9 = one(children, path, N1259, nillable(readRoutePortionPropertyType), options);
   const v10 = one(children, path, N1260, nillable(readStandardInstrumentDeparturePropertyType), options);
@@ -63177,7 +63245,7 @@ function readFlightConditionElementType(
   const v4 = one(children, path, N1254, nillable(readAircraftCharacteristicPropertyType), options);
   const v5 = one(children, path, N1255, nillable(readFlightCharacteristicPropertyType), options);
   const v6 = one(children, path, N1256, nillable(readFlightConditionCombinationPropertyType), options);
-  const v7 = one(children, path, N1257, nillable(readDirectFlightPropertyType), options);
+  const v7 = one(children, path, N1257, nillable(unlessUnknownMember(readDirectFlightPropertyType)), options);
   const v8 = one(children, path, N1258, nillable(readAirspaceBorderCrossingPropertyType), options);
   const v9 = one(children, path, N1259, nillable(readRoutePortionPropertyType), options);
   const v10 = one(children, path, N1260, nillable(readStandardInstrumentDeparturePropertyType), options);
@@ -72744,7 +72812,7 @@ function readHoldingAssessmentTimeSlice(
   const v13 = one(children, path, N1370, nillable(readCodeYesNoType), options);
   const v14 = one(children, path, N1371, nillable(unlessEmpty(readValDistanceType, ["uom", "accuracy", "nilReason"])), options);
   const v15 = one(children, path, N1372, nillable(unlessEmpty(readValDistanceType, ["uom", "accuracy", "nilReason"])), options);
-  const v16 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v16 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v17 = one(children, path, N1374, nillable(readUnplannedHoldingPropertyType), options);
   const v18 = one(children, path, N1375, nillable(readHoldingPatternPropertyType), options);
   const v19 = many(children, path, N1376, nillable(readObstacleAssessmentSurfacePropertyType), options);
@@ -72903,7 +72971,7 @@ function readHoldingAssessmentTimeSliceType(
   const v13 = one(children, path, N1370, nillable(readCodeYesNoType), options);
   const v14 = one(children, path, N1371, nillable(unlessEmpty(readValDistanceType, ["uom", "accuracy", "nilReason"])), options);
   const v15 = one(children, path, N1372, nillable(unlessEmpty(readValDistanceType, ["uom", "accuracy", "nilReason"])), options);
-  const v16 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v16 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v17 = one(children, path, N1374, nillable(readUnplannedHoldingPropertyType), options);
   const v18 = one(children, path, N1375, nillable(readHoldingPatternPropertyType), options);
   const v19 = many(children, path, N1376, nillable(readObstacleAssessmentSurfacePropertyType), options);
@@ -73478,10 +73546,10 @@ function readHoldingPatternTimeSlice(
   const v15 = one(children, path, N26, nillable(unlessEmpty(readValSpeedType, ["uom", "nilReason"])), options);
   const v16 = one(children, path, N205, nillable(readTextInstructionType), options);
   const v17 = one(children, path, N1379, nillable(readCodeYesNoType), options);
-  const v18 = one(children, path, N1380, nillable(readSegmentPointPropertyType), options);
+  const v18 = one(children, path, N1380, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v19 = one(children, path, N1381, nillable(readHoldingPatternDurationPropertyType), options);
   const v20 = one(children, path, N1382, nillable(readHoldingPatternDistancePropertyType), options);
-  const v21 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v21 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v22 = one(children, path, N31, nillable(readCurvePropertyTypeType), options);
   const v23 = many(children, path, N34, nillable(readNotePropertyType), options);
   const v24 = many(children, path, N1383, nillable(readDesignStandardPropertyType), options);
@@ -73661,10 +73729,10 @@ function readHoldingPatternTimeSliceType(
   const v15 = one(children, path, N26, nillable(unlessEmpty(readValSpeedType, ["uom", "nilReason"])), options);
   const v16 = one(children, path, N205, nillable(readTextInstructionType), options);
   const v17 = one(children, path, N1379, nillable(readCodeYesNoType), options);
-  const v18 = one(children, path, N1380, nillable(readSegmentPointPropertyType), options);
+  const v18 = one(children, path, N1380, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v19 = one(children, path, N1381, nillable(readHoldingPatternDurationPropertyType), options);
   const v20 = one(children, path, N1382, nillable(readHoldingPatternDistancePropertyType), options);
-  const v21 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v21 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v22 = one(children, path, N31, nillable(readCurvePropertyTypeType), options);
   const v23 = many(children, path, N34, nillable(readNotePropertyType), options);
   const v24 = many(children, path, N1383, nillable(readDesignStandardPropertyType), options);
@@ -74838,7 +74906,10 @@ function readIncludesValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N460, N461], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), children, path, [N460, N461], [N460, N461], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "includesValue",
@@ -76773,7 +76844,10 @@ function readInterior(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.LinearRing | $aixm52.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
     kind: "interior",
@@ -104902,7 +104976,10 @@ function readParameterValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N460, N461], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), children, path, [N460, N461], [N460, N461], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "parameterValue",
@@ -105010,7 +105087,7 @@ function readParameterValueGroup(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N948, N949, N950, N1827, N1828], [], false, options);
   }
-  const v0 = choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue>(children, path, { [N948]: readParameterValue, [N949]: readUsesValue, [N950]: readIncludesValue }, options);
+  const v0 = present(choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue | undefined>(children, path, { [N948]: unlessUnknownMember(readParameterValue), [N949]: unlessUnknownMember(readUsesValue), [N950]: unlessUnknownMember(readIncludesValue) }, options));
   const v1 = required(oneOf<$aixm52.Group | $aixm52.ValuesOfGroup>(children, path, { [N1827]: readGroup, [N1828]: readValuesOfGroup }, options, true), path);
   return {
     parameterValue: v0,
@@ -106070,7 +106147,7 @@ function readPatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N1831, N1832, N1833, N1834, N1835, N1836], [], false, options);
   }
-  const v0 = choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere>(children, path, { [N1831]: readPolygonPatch, [N1832]: readTriangle, [N1833]: readRectangle, [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options);
+  const v0 = present(choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere | undefined>(children, path, { [N1831]: readPolygonPatch, [N1832]: unlessUnknownMember(readTriangle), [N1833]: unlessUnknownMember(readRectangle), [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "patches",
@@ -108128,8 +108205,8 @@ function readPolygon(
   const v7 = attribute(element, "srsDimension", path, orAbsent(exactly(scalarNumber)), options);
   const v8 = attribute(element, "axisLabels", path, tokens(scalarString), options);
   const v9 = attribute(element, "uomLabels", path, tokens(scalarString), options);
-  const v10 = one(children, path, N1855, readAbstractRingPropertyType, options);
-  const v11 = many(children, path, N1856, readAbstractRingPropertyType, options);
+  const v10 = one(children, path, N1855, unlessUnknownMember(readAbstractRingPropertyType), options);
+  const v11 = present(many(children, path, N1856, unlessUnknownMember(readAbstractRingPropertyType), options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -108206,8 +108283,8 @@ function readPolygonPatch(
     reportUnread(element, children, path, scope, [N1855, N1856], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = one(children, path, N1855, readAbstractRingPropertyType, options);
-  const v2 = many(children, path, N1856, readAbstractRingPropertyType, options);
+  const v1 = one(children, path, N1855, unlessUnknownMember(readAbstractRingPropertyType), options);
+  const v2 = present(many(children, path, N1856, unlessUnknownMember(readAbstractRingPropertyType), options));
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -108243,7 +108320,7 @@ function readPolygonPatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N1831, N1832, N1833, N1834, N1835, N1836], [], false, options);
   }
-  const v0 = choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere>(children, path, { [N1831]: readPolygonPatch, [N1832]: readTriangle, [N1833]: readRectangle, [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options);
+  const v0 = present(choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere | undefined>(children, path, { [N1831]: readPolygonPatch, [N1832]: unlessUnknownMember(readTriangle), [N1833]: unlessUnknownMember(readRectangle), [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "polygonPatches",
@@ -114815,7 +114892,10 @@ function readRectangle(
     reportUnread(element, children, path, scope, [N1855], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = required(one(children, path, N1855, readAbstractRingPropertyType, options, true), path + "/exterior");
+  const v1 = required(one(children, path, N1855, orUnknownMember(readAbstractRingPropertyType), options, true), path + "/exterior");
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -127285,7 +127365,10 @@ function readSegmentPointPropertyType(
     reportUnread(element, children, path, scope, [N51, N1141, N2054], ["nilReason"], false, options);
   }
   const v0 = attribute(element, "nilReason", path, scalarString, options);
-  const v1 = required(oneOf<$aixm52.AerialRefuellingPoint | $aixm52.EnRouteSegmentPoint | $aixm52.TerminalSegmentPoint>(children, path, { [N51]: readAerialRefuellingPoint, [N1141]: readEnRouteSegmentPoint, [N2054]: readTerminalSegmentPoint }, options, true), path);
+  const v1 = openMember(oneOf<$aixm52.AerialRefuellingPoint | $aixm52.EnRouteSegmentPoint | $aixm52.TerminalSegmentPoint>(children, path, { [N51]: readAerialRefuellingPoint, [N1141]: readEnRouteSegmentPoint, [N2054]: readTerminalSegmentPoint }, options, true), children, path, [N51, N1141, N2054], [N51, N1141, N2054], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     nilReason: v0,
     AbstractSegmentPoint: v1,
@@ -148663,7 +148746,7 @@ function readTransformation(
   const v11 = required(one(children, path, N927, readCRSPropertyType, options, true), path + "/sourceCRS");
   const v12 = required(one(children, path, N928, readCRSPropertyType, options, true), path + "/targetCRS");
   const v13 = required(oneOf<$aixm52.Method | $aixm52.UsesMethod>(children, path, { [N946]: readMethod, [N947]: readUsesMethod }, options, true), path);
-  const v14 = choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue>(children, path, { [N948]: readParameterValue, [N949]: readUsesValue, [N950]: readIncludesValue }, options);
+  const v14 = present(choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue | undefined>(children, path, { [N948]: unlessUnknownMember(readParameterValue), [N949]: unlessUnknownMember(readUsesValue), [N950]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -148846,7 +148929,7 @@ function readTransformationType(
   const v11 = required(one(children, path, N927, readCRSPropertyType, options, true), path + "/sourceCRS");
   const v12 = required(one(children, path, N928, readCRSPropertyType, options, true), path + "/targetCRS");
   const v13 = required(oneOf<$aixm52.Method | $aixm52.UsesMethod>(children, path, { [N946]: readMethod, [N947]: readUsesMethod }, options, true), path);
-  const v14 = choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue>(children, path, { [N948]: readParameterValue, [N949]: readUsesValue, [N950]: readIncludesValue }, options);
+  const v14 = present(choice<$aixm52.ParameterValue | $aixm52.UsesValue | $aixm52.IncludesValue | undefined>(children, path, { [N948]: unlessUnknownMember(readParameterValue), [N949]: unlessUnknownMember(readUsesValue), [N950]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -148944,7 +149027,10 @@ function readTriangle(
     reportUnread(element, children, path, scope, [N1855], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = required(one(children, path, N1855, readAbstractRingPropertyType, options, true), path + "/exterior");
+  const v1 = required(one(children, path, N1855, orUnknownMember(readAbstractRingPropertyType), options, true), path + "/exterior");
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -148972,7 +149058,7 @@ function readTrianglePatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N1831, N1832, N1833, N1834, N1835, N1836], [], false, options);
   }
-  const v0 = choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere>(children, path, { [N1831]: readPolygonPatch, [N1832]: readTriangle, [N1833]: readRectangle, [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options);
+  const v0 = present(choice<$aixm52.PolygonPatch | $aixm52.Triangle | $aixm52.Rectangle | $aixm52.Cone | $aixm52.Cylinder | $aixm52.Sphere | undefined>(children, path, { [N1831]: readPolygonPatch, [N1832]: unlessUnknownMember(readTriangle), [N1833]: unlessUnknownMember(readRectangle), [N1834]: readCone, [N1835]: readCylinder, [N1836]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "trianglePatches",
@@ -150466,7 +150552,7 @@ function readUnplannedHoldingTimeSlice(
   const v8 = one(children, path, N2208, nillable(readValDistanceVerticalType), options);
   const v9 = one(children, path, N1186, nillable(readCodeVerticalReferenceType), options);
   const v10 = one(children, path, N2209, nillable(readCodeYesNoType), options);
-  const v11 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v11 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v12 = many(children, path, N34, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N35, readUnplannedHoldingTimeSliceTypeExtension, options);
   return defined({
@@ -150583,7 +150669,7 @@ function readUnplannedHoldingTimeSliceType(
   const v8 = one(children, path, N2208, nillable(readValDistanceVerticalType), options);
   const v9 = one(children, path, N1186, nillable(readCodeVerticalReferenceType), options);
   const v10 = one(children, path, N2209, nillable(readCodeYesNoType), options);
-  const v11 = one(children, path, N1373, nillable(readSegmentPointPropertyType), options);
+  const v11 = one(children, path, N1373, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v12 = many(children, path, N34, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N35, readUnplannedHoldingTimeSliceTypeExtension, options);
   return defined({
@@ -152588,7 +152674,10 @@ function readUsesValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N460, N461], [], false, options);
   }
-  const v0 = required(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm52.ParameterValueElement | $aixm52.ParameterValueGroup>(children, path, { [N460]: readParameterValueElement, [N461]: readParameterValueGroup }, options, true), children, path, [N460, N461], [N460, N461], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "usesValue",

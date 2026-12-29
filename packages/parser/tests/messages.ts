@@ -42,13 +42,15 @@ export function airportXml(uuid: string, ...slices: readonly SliceXml[]): string
     ${slices.map(sliceXml).join("")}</aixm:AirportHeliport>`;
 }
 
-export function messageOf(...members: readonly string[]) {
-  return parseAIXMBasicMessage(
-    `<m:AIXMBasicMessage gml:id="m" xmlns:m="http://www.aixm.aero/schema/5.1.1/message"
+/** The XML of a message. */
+export function messageXml(...members: readonly string[]): string {
+  return `<m:AIXMBasicMessage gml:id="m" xmlns:m="http://www.aixm.aero/schema/5.1.1/message"
       xmlns:aixm="http://www.aixm.aero/schema/5.1.1" xmlns:gml="http://www.opengis.net/gml/3.2">
-      ${members.map((xml) => `<m:hasMember>${xml}</m:hasMember>`).join("")}</m:AIXMBasicMessage>`,
-    fastXmlParserAdapter,
-  );
+      ${members.map((xml) => `<m:hasMember>${xml}</m:hasMember>`).join("")}</m:AIXMBasicMessage>`;
+}
+
+export function messageOf(...members: readonly string[]) {
+  return parseAIXMBasicMessage(messageXml(...members), fastXmlParserAdapter);
 }
 
 /** The airports of a message. */

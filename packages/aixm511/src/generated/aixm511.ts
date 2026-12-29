@@ -3242,6 +3242,7 @@ export interface AbstractRingType extends AbstractCurveType {}
 
 /** A property with the content model of gml:AbstractRingPropertyType encapsulates a ring to represent the surface boundary property of a surface. */
 export interface AbstractRingPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractRing: LinearRing | Ring;
 }
 
@@ -17687,6 +17688,7 @@ export interface AbstractGeneralParameterValueType {}
 
 /** gml:AbstractGeneralParameterValuePropertyType is a  property type for inline association roles to a parameter value or group of parameter values, always containing the values. */
 export interface AbstractGeneralParameterValuePropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractGeneralParameterValue: ParameterValueElement | ParameterValueGroup;
 }
 
@@ -21161,6 +21163,7 @@ export interface AerialRefuellingTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAerialRefuellingExtension: AerialRefuellingExtension | AerialRefuellingExtensionElement;
 }
 
@@ -21438,6 +21441,7 @@ export interface AirportHeliportTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAirportHeliportExtension: AirportHeliportExtension | AirportHeliportExtensionElement;
 }
 
@@ -21574,6 +21578,7 @@ export interface AirportHeliportCollocationTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAirportHeliportCollocationExtension: AirportHeliportCollocationExtension | AirportHeliportCollocationExtensionElement;
 }
 
@@ -21796,6 +21801,7 @@ export interface AirportHotSpotTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAirportHotSpotExtension: AirportHotSpotExtension | AirportHotSpotExtensionElement;
 }
 
@@ -21899,6 +21905,7 @@ export interface AltimeterSourceTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAltimeterSourceExtension: AltimeterSourceExtension | AltimeterSourceExtensionElement;
 }
 
@@ -22096,6 +22103,7 @@ export interface NonMovementAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractNonMovementAreaExtension: NonMovementAreaExtension | NonMovementAreaExtensionElement;
 }
 
@@ -22239,12 +22247,14 @@ export interface SurveyControlPointTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSurveyControlPointExtension: SurveyControlPointExtension | SurveyControlPointExtensionElement;
 }
 
 export interface AbstractUsageConditionType extends AbstractAIXMObjectType {}
 
 export interface UsageConditionPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractUsageCondition: AirportHeliportUsage | ApronAreaUsage | ManoeuvringAreaUsage;
 }
 
@@ -22350,6 +22360,7 @@ export interface WorkAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractWorkAreaExtension: WorkAreaExtension | WorkAreaExtensionElement;
 }
 
@@ -22490,6 +22501,7 @@ export interface AircraftStandTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAircraftStandExtension: AircraftStandExtension | AircraftStandExtensionElement;
 }
 
@@ -22596,6 +22608,7 @@ export interface ApronTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractApronExtension: ApronExtension | ApronExtensionElement;
 }
 
@@ -22773,6 +22786,7 @@ export interface ApronElementTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractApronElementExtension: ApronElementExtension | ApronElementExtensionElement;
 }
 
@@ -22879,6 +22893,7 @@ export interface DeicingAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractDeicingAreaExtension: DeicingAreaExtension | DeicingAreaExtensionElement;
 }
 
@@ -22982,6 +22997,7 @@ export interface PassengerLoadingBridgeTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractPassengerLoadingBridgeExtension: PassengerLoadingBridgeExtension | PassengerLoadingBridgeExtensionElement;
 }
 
@@ -23090,6 +23106,7 @@ export interface RoadTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRoadExtension: RoadExtension | RoadExtensionElement;
 }
 
@@ -23203,6 +23220,7 @@ export interface TouchDownLiftOffTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractTouchDownLiftOffExtension: TouchDownLiftOffExtension | TouchDownLiftOffExtensionElement;
 }
 
@@ -25460,6 +25478,7 @@ export interface ArrestingGearTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractArrestingGearExtension: ArrestingGearExtension | ArrestingGearExtensionElement;
 }
 
@@ -25673,6 +25692,7 @@ export interface RunwayTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayExtension: RunwayExtension | RunwayExtensionElement;
 }
 
@@ -25778,6 +25798,7 @@ export interface RunwayBlastPadTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayBlastPadExtension: RunwayBlastPadExtension | RunwayBlastPadExtensionElement;
 }
 
@@ -25884,6 +25905,7 @@ export interface RunwayCentrelinePointTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayCentrelinePointExtension: RunwayCentrelinePointExtension | RunwayCentrelinePointExtensionElement;
 }
 
@@ -26061,6 +26083,7 @@ export interface RunwayDirectionTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayDirectionExtension: RunwayDirectionExtension | RunwayDirectionExtensionElement;
 }
 
@@ -26169,6 +26192,7 @@ export interface RunwayElementTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayElementExtension: RunwayElementExtension | RunwayElementExtensionElement;
 }
 
@@ -26383,6 +26407,7 @@ export interface RunwayVisualRangeTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRunwayVisualRangeExtension: RunwayVisualRangeExtension | RunwayVisualRangeExtensionElement;
 }
 
@@ -26598,6 +26623,7 @@ export interface FloatingDockSiteTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractFloatingDockSiteExtension: FloatingDockSiteExtension | FloatingDockSiteExtensionElement;
 }
 
@@ -26703,6 +26729,7 @@ export interface MarkingBuoyTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractMarkingBuoyExtension: MarkingBuoyExtension | MarkingBuoyExtensionElement;
 }
 
@@ -26807,6 +26834,7 @@ export interface SeaplaneLandingAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSeaplaneLandingAreaExtension: SeaplaneLandingAreaExtension | SeaplaneLandingAreaExtensionElement;
 }
 
@@ -26909,6 +26937,7 @@ export interface SeaplaneRampSiteTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSeaplaneRampSiteExtension: SeaplaneRampSiteExtension | SeaplaneRampSiteExtensionElement;
 }
 
@@ -27156,6 +27185,7 @@ export interface RunwaySectionContaminationPropertyType extends AbstractAIXMProp
 export interface AbstractSurfaceContaminationType extends AbstractAIXMObjectType {}
 
 export interface SurfaceContaminationPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractSurfaceContamination: AircraftStandContamination | AirportHeliportContamination | ApronContamination | RunwayContamination | RunwaySectionContamination | TaxiwayContamination | TouchDownLiftOffContamination;
 }
 
@@ -27378,6 +27408,7 @@ export interface GuidanceLineTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractGuidanceLineExtension: GuidanceLineExtension | GuidanceLineExtensionElement;
 }
 
@@ -27483,6 +27514,7 @@ export interface TaxiHoldingPositionTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractTaxiHoldingPositionExtension: TaxiHoldingPositionExtension | TaxiHoldingPositionExtensionElement;
 }
 
@@ -27593,6 +27625,7 @@ export interface TaxiwayTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractTaxiwayExtension: TaxiwayExtension | TaxiwayExtensionElement;
 }
 
@@ -27701,6 +27734,7 @@ export interface TaxiwayElementTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractTaxiwayElementExtension: TaxiwayElementExtension | TaxiwayElementExtensionElement;
 }
 
@@ -27812,6 +27846,7 @@ export interface AirspaceTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAirspaceExtension: AirspaceExtension | AirspaceExtensionElement;
 }
 
@@ -28083,6 +28118,7 @@ export interface AuthorityForAirspaceTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAuthorityForAirspaceExtension: AuthorityForAirspaceExtension | AuthorityForAirspaceExtensionElement;
 }
 
@@ -28186,6 +28222,7 @@ export interface GeoBorderTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractGeoBorderExtension: GeoBorderExtension | GeoBorderExtensionElement;
 }
 
@@ -28453,6 +28490,7 @@ export interface HoldingPatternTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractHoldingPatternExtension: HoldingPatternExtension | HoldingPatternExtensionElement;
 }
 
@@ -28616,6 +28654,7 @@ export interface UnplannedHoldingTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractUnplannedHoldingExtension: UnplannedHoldingExtension | UnplannedHoldingExtensionElement;
 }
 
@@ -29880,6 +29919,7 @@ export interface NavaidTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractNavaidExtension: NavaidExtension | NavaidExtensionElement;
 }
 
@@ -30423,6 +30463,7 @@ export interface SpecialNavigationStationTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSpecialNavigationStationExtension: SpecialNavigationStationExtension | SpecialNavigationStationExtensionElement;
 }
 
@@ -30558,6 +30599,7 @@ export interface SpecialNavigationSystemTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSpecialNavigationSystemExtension: SpecialNavigationSystemExtension | SpecialNavigationSystemExtensionElement;
 }
 
@@ -30905,6 +30947,7 @@ export interface AngleIndicationTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAngleIndicationExtension: AngleIndicationExtension | AngleIndicationExtensionElement;
 }
 
@@ -31045,6 +31088,7 @@ export interface DistanceIndicationTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractDistanceIndicationExtension: DistanceIndicationExtension | DistanceIndicationExtensionElement;
 }
 
@@ -31130,6 +31174,7 @@ export interface PointReferencePropertyType extends AbstractAIXMPropertyType {
 export interface AbstractSegmentPointType extends AbstractAIXMObjectType {}
 
 export interface SegmentPointPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractSegmentPoint: AerialRefuellingPoint | EnRouteSegmentPoint | TerminalSegmentPoint;
 }
 
@@ -31281,6 +31326,7 @@ export interface DesignatedPointTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractDesignatedPointExtension: DesignatedPointExtension | DesignatedPointExtensionElement;
 }
 
@@ -31390,6 +31436,7 @@ export interface SignificantPointInAirspaceTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSignificantPointInAirspaceExtension: SignificantPointInAirspaceExtension | SignificantPointInAirspaceExtensionElement;
 }
 
@@ -31497,6 +31544,7 @@ export interface AeronauticalGroundLightTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAeronauticalGroundLightExtension: AeronauticalGroundLightExtension | AeronauticalGroundLightExtensionElement;
 }
 
@@ -31662,6 +31710,7 @@ export interface ObstacleAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractObstacleAreaExtension: ObstacleAreaExtension | ObstacleAreaExtensionElement;
 }
 
@@ -31782,6 +31831,7 @@ export interface VerticalStructureTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractVerticalStructureExtension: VerticalStructureExtension | VerticalStructureExtensionElement;
 }
 
@@ -31964,6 +32014,7 @@ export interface OrganisationAuthorityTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractOrganisationAuthorityExtension: OrganisationAuthorityExtension | OrganisationAuthorityExtensionElement;
 }
 
@@ -32105,6 +32156,7 @@ export interface UnitTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractUnitExtension: UnitExtension | UnitExtensionElement;
 }
 
@@ -32608,6 +32660,7 @@ export interface TerminalArrivalAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractTerminalArrivalAreaExtension: TerminalArrivalAreaExtension | TerminalArrivalAreaExtensionElement;
 }
 
@@ -32787,6 +32840,7 @@ export interface CirclingAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractCirclingAreaExtension: CirclingAreaExtension | CirclingAreaExtensionElement;
 }
 
@@ -33188,6 +33242,7 @@ export interface NavigationAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractNavigationAreaExtension: NavigationAreaExtension | NavigationAreaExtensionElement;
 }
 
@@ -33481,6 +33536,7 @@ export interface SafeAltitudeAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSafeAltitudeAreaExtension: SafeAltitudeAreaExtension | SafeAltitudeAreaExtensionElement;
 }
 
@@ -34706,6 +34762,7 @@ export interface NavigationAreaRestrictionTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractNavigationAreaRestrictionExtension: NavigationAreaRestrictionExtension | NavigationAreaRestrictionExtensionElement;
 }
 
@@ -34863,6 +34920,7 @@ export interface ProcedureDMETimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractProcedureDMEExtension: ProcedureDMEExtension | ProcedureDMEExtensionElement;
 }
 
@@ -35120,6 +35178,7 @@ export interface ChangeOverPointTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractChangeOverPointExtension: ChangeOverPointExtension | ChangeOverPointExtensionElement;
 }
 
@@ -35232,6 +35291,7 @@ export interface RouteTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRouteExtension: RouteExtension | RouteExtensionElement;
 }
 
@@ -35370,6 +35430,7 @@ export interface RouteDMETimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRouteDMEExtension: RouteDMEExtension | RouteDMEExtensionElement;
 }
 
@@ -35547,6 +35608,7 @@ export interface RouteSegmentTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRouteSegmentExtension: RouteSegmentExtension | RouteSegmentExtensionElement;
 }
 
@@ -35649,12 +35711,14 @@ export interface AirspaceBorderCrossingTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractAirspaceBorderCrossingExtension: AirspaceBorderCrossingExtension | AirspaceBorderCrossingExtensionElement;
 }
 
 export interface AbstractDirectFlightType extends AbstractAIXMObjectType {}
 
 export interface DirectFlightPropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractDirectFlight: DirectFlightClass | DirectFlightSegment;
 }
 
@@ -35941,6 +36005,7 @@ export interface FlightRestrictionTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractFlightRestrictionExtension: FlightRestrictionExtension | FlightRestrictionExtensionElement;
 }
 
@@ -36155,6 +36220,7 @@ export interface RulesProceduresTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRulesProceduresExtension: RulesProceduresExtension | RulesProceduresExtensionElement;
 }
 
@@ -37531,6 +37597,7 @@ export interface PilotControlledLightingTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractPilotControlledLightingExtension: PilotControlledLightingExtension | PilotControlledLightingExtensionElement;
 }
 
@@ -37643,6 +37710,7 @@ export interface RadioCommunicationChannelTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRadioCommunicationChannelExtension: RadioCommunicationChannelExtension | RadioCommunicationChannelExtensionElement;
 }
 
@@ -38425,12 +38493,14 @@ export interface RadioFrequencyAreaTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRadioFrequencyAreaExtension: RadioFrequencyAreaExtension | RadioFrequencyAreaExtensionElement;
 }
 
 export interface AbstractPropertiesWithScheduleType extends AbstractAIXMObjectType {}
 
 export interface PropertiesWithSchedulePropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractPropertiesWithSchedule: AirportHeliportAvailability | AirportHeliportResponsibilityOrganisation | AltimeterSourceStatus | ConditionCombination | WorkareaActivity | ApronAreaAvailability | GroundLightingAvailability | ManoeuvringAreaAvailability | RunwayDeclaredDistanceValue | AirspaceActivation | AirspaceLayerClass | NavaidEquipmentMonitoring | NavaidOperationalStatus | SpecialNavigationStationStatus | VerticalStructureLightingStatus | VerticalStructurePart | UnitAvailability | CirclingRestriction | ProcedureAvailability | RouteAvailability | FlightConditionCombination | RadioCommunicationOperationalStatus | ServiceOperationalStatus | OnlineContact | PostalAddress | TelephoneContact | LightElementStatus;
 }
 
@@ -38536,6 +38606,7 @@ export interface SpecialDateTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractSpecialDateExtension: SpecialDateExtension | SpecialDateExtensionElement;
 }
 
@@ -38713,6 +38784,7 @@ export interface StandardLevelColumnTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractStandardLevelColumnExtension: StandardLevelColumnExtension | StandardLevelColumnExtensionElement;
 }
 
@@ -38819,6 +38891,7 @@ export interface StandardLevelSectorTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractStandardLevelSectorExtension: StandardLevelSectorExtension | StandardLevelSectorExtensionElement;
 }
 
@@ -38921,6 +38994,7 @@ export interface StandardLevelTableTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractStandardLevelTableExtension: StandardLevelTableExtension | StandardLevelTableExtensionElement;
 }
 
@@ -39066,6 +39140,7 @@ export interface HoldingAssessmentTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractHoldingAssessmentExtension: HoldingAssessmentExtension | HoldingAssessmentExtensionElement;
 }
 
@@ -39616,6 +39691,7 @@ export interface RadarSystemTimeSliceTypeExtension {
    * @default false
    */
   readonly owns?: boolean;
+  /** @xmlOpenGroup */
   readonly AbstractRadarSystemExtension: RadarSystemExtension | RadarSystemExtensionElement;
 }
 
@@ -44558,6 +44634,7 @@ export interface SecondarySurveillanceRadarExtensionType extends AbstractExtensi
 export interface AbstractAISMessageType extends AbstractAIXMObjectType {}
 
 export interface AISMessagePropertyType extends AbstractAIXMPropertyType {
+  /** @xmlOpenGroup */
   readonly AbstractAISMessage: ASHTAM | NOTAM | SNOWTAM;
 }
 

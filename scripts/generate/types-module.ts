@@ -31,6 +31,8 @@ export async function generateTypesModule(target: GenerateTarget, root: string):
     adapter: fastXmlParserAdapter,
     kindNames: target.kindNames,
     kindPrefixes: target.kindPrefixes,
+    // Lets a parser leave out the extensions of others: see `tolerant.ts` of the parser.
+    openGroups: true,
     load: async (location) => {
       locations.push(location);
       return location === entry ? entrySchema(target.schemas) : load(location);

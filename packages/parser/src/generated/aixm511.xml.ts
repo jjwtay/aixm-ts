@@ -1006,6 +1006,63 @@ function firstReadable<T>(
   return value;
 }
 
+class UnknownMemberError extends XmlDataError {}
+
+function openMember<T>(
+  value: T | undefined,
+  children: readonly Child[],
+  path: string,
+  members: readonly string[],
+  known: readonly string[],
+  options: Reading,
+): T | UnknownMemberError {
+  if (value !== undefined) {
+    return value;
+  }
+  const unknown = children.filter((child) => !known.some((name) => is(child, name)));
+  if (
+    options.given.unknownMembers === "leaveOut" &&
+    !options.recovers &&
+    unknown.length > 0 &&
+    unknown.every((child) => isForeign(child)) &&
+    !children.some((child) => members.some((name) => is(child, name)))
+  ) {
+    return new UnknownMemberError(path, "missing required value");
+  }
+  return fail(path, "missing required value");
+}
+
+function isForeign({ name }: Child): boolean {
+  const uri = name.slice(1, name.lastIndexOf("}"));
+  return uri !== "" && !KNOWN_NAMESPACES.includes(uri);
+}
+
+function orUnknownMember<T>(read: Read<T>): Read<T | UnknownMemberError> {
+  return (element, path, scope, options) => {
+    try {
+      return read(element, path, scope, options);
+    } catch (error) {
+      if (error instanceof UnknownMemberError) {
+        return error;
+      }
+      throw error;
+    }
+  };
+}
+
+function unlessUnknownMember<T>(read: Read<T>): Read<T | undefined> {
+  return (element, path, scope, options) => {
+    try {
+      return read(element, path, scope, options);
+    } catch (error) {
+      if (error instanceof UnknownMemberError) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+}
+
 /** The prefixes a document is written with. */
 interface Names {
   /** Whether an option changes them. */
@@ -1397,6 +1454,8 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
 }
 
 const NAMESPACES: Scope = {"gml":"http://www.opengis.net/gml/3.2","aixm":"http://www.aixm.aero/schema/5.1.1","event":"http://www.aixm.aero/schema/5.1.1/event","ns1":"http://www.aixm.aero/schema/5.1/event","message":"http://www.aixm.aero/schema/5.1.1/message","gco":"http://www.isotc211.org/2005/gco","gmd":"http://www.isotc211.org/2005/gmd","gts":"http://www.isotc211.org/2005/gts","xlink":"http://www.w3.org/1999/xlink","xsi":"http://www.w3.org/2001/XMLSchema-instance"};
+
+const KNOWN_NAMESPACES: readonly string[] = ["http://www.opengis.net/gml/3.2","http://www.w3.org/1999/xlink","http://www.aixm.aero/schema/5.1.1","http://www.w3.org/2001/XMLSchema-instance","http://www.aixm.aero/schema/5.1.1/event","http://www.aixm.aero/schema/5.1/event","http://www.aixm.aero/schema/5.1.1/message","http://www.isotc211.org/2005/gco","http://www.isotc211.org/2005/gmd","http://www.isotc211.org/2005/gts"];
 
 const N0 = "{http://www.w3.org/1999/xlink}type";
 const N1 = "{http://www.w3.org/1999/xlink}href";
@@ -4165,7 +4224,10 @@ function readAbstractRingPropertyType(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
   };
@@ -4937,7 +4999,7 @@ function readAerialRefuellingTimeSlice(
   const v25 = one(children, path, N79, nillable(readAerialRefuellingPropertyType), options);
   const v26 = many(children, path, N80, nillable(readAuthorityForAerialRefuellingPropertyType), options);
   const v27 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v28 = many(children, path, N36, readAerialRefuellingTimeSliceTypeExtension, options);
+  const v28 = present(many(children, path, N36, unlessUnknownMember(readAerialRefuellingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -5139,7 +5201,7 @@ function readAerialRefuellingTimeSliceType(
   const v25 = one(children, path, N79, nillable(readAerialRefuellingPropertyType), options);
   const v26 = many(children, path, N80, nillable(readAuthorityForAerialRefuellingPropertyType), options);
   const v27 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v28 = many(children, path, N36, readAerialRefuellingTimeSliceTypeExtension, options);
+  const v28 = present(many(children, path, N36, unlessUnknownMember(readAerialRefuellingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -5285,7 +5347,10 @@ function readAerialRefuellingTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N82, N83], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AerialRefuellingExtension | $aixm511.AerialRefuellingExtensionElement>(children, path, { [N82]: readAerialRefuellingExtension, [N83]: readAerialRefuellingExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AerialRefuellingExtension | $aixm511.AerialRefuellingExtensionElement>(children, path, { [N82]: readAerialRefuellingExtension, [N83]: readAerialRefuellingExtensionElement }, options, true), children, path, [N82, N83], [N82, N83], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAerialRefuellingExtension: v1,
@@ -5618,7 +5683,7 @@ function readAeronauticalGroundLightTimeSlice(
   const v12 = one(children, path, N88, nillable(readAirportHeliportPropertyType), options);
   const v13 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readAeronauticalGroundLightTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readAeronauticalGroundLightTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -5745,7 +5810,7 @@ function readAeronauticalGroundLightTimeSliceType(
   const v12 = one(children, path, N88, nillable(readAirportHeliportPropertyType), options);
   const v13 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readAeronauticalGroundLightTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readAeronauticalGroundLightTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -5829,7 +5894,10 @@ function readAeronauticalGroundLightTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N91, N92], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AeronauticalGroundLightExtension | $aixm511.AeronauticalGroundLightExtensionElement>(children, path, { [N91]: readAeronauticalGroundLightExtension, [N92]: readAeronauticalGroundLightExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AeronauticalGroundLightExtension | $aixm511.AeronauticalGroundLightExtensionElement>(children, path, { [N91]: readAeronauticalGroundLightExtension, [N92]: readAeronauticalGroundLightExtensionElement }, options, true), children, path, [N91, N92], [N91, N92], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAeronauticalGroundLightExtension: v1,
@@ -7428,7 +7496,7 @@ function readAircraftStandTimeSlice(
   const v14 = many(children, path, N156, nillable(readAircraftStandContaminationPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v16 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v17 = many(children, path, N36, readAircraftStandTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readAircraftStandTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -7569,7 +7637,7 @@ function readAircraftStandTimeSliceType(
   const v14 = many(children, path, N156, nillable(readAircraftStandContaminationPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v16 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v17 = many(children, path, N36, readAircraftStandTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readAircraftStandTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -7665,7 +7733,10 @@ function readAircraftStandTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N158, N159], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AircraftStandExtension | $aixm511.AircraftStandExtensionElement>(children, path, { [N158]: readAircraftStandExtension, [N159]: readAircraftStandExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AircraftStandExtension | $aixm511.AircraftStandExtensionElement>(children, path, { [N158]: readAircraftStandExtension, [N159]: readAircraftStandExtensionElement }, options, true), children, path, [N158, N159], [N158, N159], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAircraftStandExtension: v1,
@@ -8596,7 +8667,7 @@ function readAirportHeliportCollocationTimeSlice(
   const v8 = one(children, path, N170, nillable(readAirportHeliportPropertyType), options);
   const v9 = one(children, path, N171, nillable(readAirportHeliportPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAirportHeliportCollocationTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAirportHeliportCollocationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -8703,7 +8774,7 @@ function readAirportHeliportCollocationTimeSliceType(
   const v8 = one(children, path, N170, nillable(readAirportHeliportPropertyType), options);
   const v9 = one(children, path, N171, nillable(readAirportHeliportPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAirportHeliportCollocationTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAirportHeliportCollocationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -8771,7 +8842,10 @@ function readAirportHeliportCollocationTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N173, N174], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AirportHeliportCollocationExtension | $aixm511.AirportHeliportCollocationExtensionElement>(children, path, { [N173]: readAirportHeliportCollocationExtension, [N174]: readAirportHeliportCollocationExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AirportHeliportCollocationExtension | $aixm511.AirportHeliportCollocationExtensionElement>(children, path, { [N173]: readAirportHeliportCollocationExtension, [N174]: readAirportHeliportCollocationExtensionElement }, options, true), children, path, [N173, N174], [N173, N174], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAirportHeliportCollocationExtension: v1,
@@ -9539,7 +9613,7 @@ function readAirportHeliportTimeSlice(
   const v39 = many(children, path, N207, nillable(readContactInformationPropertyType), options);
   const v40 = many(children, path, N75, nillable(readAirportHeliportAvailabilityPropertyType), options);
   const v41 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v42 = many(children, path, N36, readAirportHeliportTimeSliceTypeExtension, options);
+  const v42 = present(many(children, path, N36, unlessUnknownMember(readAirportHeliportTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -9811,7 +9885,7 @@ function readAirportHeliportTimeSliceType(
   const v39 = many(children, path, N207, nillable(readContactInformationPropertyType), options);
   const v40 = many(children, path, N75, nillable(readAirportHeliportAvailabilityPropertyType), options);
   const v41 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v42 = many(children, path, N36, readAirportHeliportTimeSliceTypeExtension, options);
+  const v42 = present(many(children, path, N36, unlessUnknownMember(readAirportHeliportTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -10013,7 +10087,10 @@ function readAirportHeliportTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N209, N210], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AirportHeliportExtension | $aixm511.AirportHeliportExtensionElement>(children, path, { [N209]: readAirportHeliportExtension, [N210]: readAirportHeliportExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AirportHeliportExtension | $aixm511.AirportHeliportExtensionElement>(children, path, { [N209]: readAirportHeliportExtension, [N210]: readAirportHeliportExtensionElement }, options, true), children, path, [N209, N210], [N209, N210], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAirportHeliportExtension: v1,
@@ -10359,7 +10436,7 @@ function readAirportHotSpotTimeSlice(
   const v9 = one(children, path, N216, nillable(readElevatedSurfacePropertyType), options);
   const v10 = one(children, path, N217, nillable(readAirportHeliportPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readAirportHotSpotTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readAirportHotSpotTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -10471,7 +10548,7 @@ function readAirportHotSpotTimeSliceType(
   const v9 = one(children, path, N216, nillable(readElevatedSurfacePropertyType), options);
   const v10 = one(children, path, N217, nillable(readAirportHeliportPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readAirportHotSpotTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readAirportHotSpotTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -10543,7 +10620,10 @@ function readAirportHotSpotTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N219, N220], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AirportHotSpotExtension | $aixm511.AirportHotSpotExtensionElement>(children, path, { [N219]: readAirportHotSpotExtension, [N220]: readAirportHotSpotExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AirportHotSpotExtension | $aixm511.AirportHotSpotExtensionElement>(children, path, { [N219]: readAirportHotSpotExtension, [N220]: readAirportHotSpotExtensionElement }, options, true), children, path, [N219, N220], [N219, N220], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAirportHotSpotExtension: v1,
@@ -11994,7 +12074,7 @@ function readAirspaceBorderCrossingTimeSlice(
   const v7 = one(children, path, N243, nillable(readAirspacePropertyType), options);
   const v8 = one(children, path, N244, nillable(readAirspacePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readAirspaceBorderCrossingTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readAirspaceBorderCrossingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -12096,7 +12176,7 @@ function readAirspaceBorderCrossingTimeSliceType(
   const v7 = one(children, path, N243, nillable(readAirspacePropertyType), options);
   const v8 = one(children, path, N244, nillable(readAirspacePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readAirspaceBorderCrossingTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readAirspaceBorderCrossingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -12160,7 +12240,10 @@ function readAirspaceBorderCrossingTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N246, N247], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AirspaceBorderCrossingExtension | $aixm511.AirspaceBorderCrossingExtensionElement>(children, path, { [N246]: readAirspaceBorderCrossingExtension, [N247]: readAirspaceBorderCrossingExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AirspaceBorderCrossingExtension | $aixm511.AirspaceBorderCrossingExtensionElement>(children, path, { [N246]: readAirspaceBorderCrossingExtension, [N247]: readAirspaceBorderCrossingExtensionElement }, options, true), children, path, [N246, N247], [N246, N247], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAirspaceBorderCrossingExtension: v1,
@@ -12868,7 +12951,7 @@ function readAirspaceTimeSlice(
   const v16 = many(children, path, N266, nillable(readAirspaceGeometryComponentPropertyType), options);
   const v17 = many(children, path, N267, nillable(readAirspaceActivationPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readAirspaceTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -13021,7 +13104,7 @@ function readAirspaceTimeSliceType(
   const v16 = many(children, path, N266, nillable(readAirspaceGeometryComponentPropertyType), options);
   const v17 = many(children, path, N267, nillable(readAirspaceActivationPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readAirspaceTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -13127,7 +13210,10 @@ function readAirspaceTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N269, N270], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AirspaceExtension | $aixm511.AirspaceExtensionElement>(children, path, { [N269]: readAirspaceExtension, [N270]: readAirspaceExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AirspaceExtension | $aixm511.AirspaceExtensionElement>(children, path, { [N269]: readAirspaceExtension, [N270]: readAirspaceExtensionElement }, options, true), children, path, [N269, N270], [N269, N270], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAirspaceExtension: v1,
@@ -14614,7 +14700,10 @@ function readAISMessagePropertyType(
     reportUnread(element, children, path, scope, [N300, N301, N302], ["nilReason"], false, options);
   }
   const v0 = attribute(element, "nilReason", path, scalarString, options);
-  const v1 = required(oneOf<$aixm511.ASHTAM | $aixm511.NOTAM | $aixm511.SNOWTAM>(children, path, { [N300]: readASHTAM, [N301]: readNOTAM, [N302]: readSNOWTAM }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ASHTAM | $aixm511.NOTAM | $aixm511.SNOWTAM>(children, path, { [N300]: readASHTAM, [N301]: readNOTAM, [N302]: readSNOWTAM }, options, true), children, path, [N300, N301, N302], [N300, N301, N302], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     nilReason: v0,
     AbstractAISMessage: v1,
@@ -15525,7 +15614,7 @@ function readAltimeterSourceTimeSlice(
   const v8 = one(children, path, N332, nillable(readCodeYesNoType), options);
   const v9 = many(children, path, N75, nillable(readAltimeterSourceStatusPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAltimeterSourceTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAltimeterSourceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -15634,7 +15723,7 @@ function readAltimeterSourceTimeSliceType(
   const v8 = one(children, path, N332, nillable(readCodeYesNoType), options);
   const v9 = many(children, path, N75, nillable(readAltimeterSourceStatusPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAltimeterSourceTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAltimeterSourceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -15704,7 +15793,10 @@ function readAltimeterSourceTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N334, N335], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AltimeterSourceExtension | $aixm511.AltimeterSourceExtensionElement>(children, path, { [N334]: readAltimeterSourceExtension, [N335]: readAltimeterSourceExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AltimeterSourceExtension | $aixm511.AltimeterSourceExtensionElement>(children, path, { [N334]: readAltimeterSourceExtension, [N335]: readAltimeterSourceExtensionElement }, options, true), children, path, [N334, N335], [N334, N335], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAltimeterSourceExtension: v1,
@@ -16222,7 +16314,7 @@ function readAngleIndicationTimeSlice(
   const v18 = one(children, path, N49, nillable(readTouchDownLiftOffPropertyType), options);
   const v19 = one(children, path, N50, nillable(readAirportHeliportPropertyType), options);
   const v20 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v21 = many(children, path, N36, readAngleIndicationTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readAngleIndicationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -16379,7 +16471,7 @@ function readAngleIndicationTimeSliceType(
   const v18 = one(children, path, N49, nillable(readTouchDownLiftOffPropertyType), options);
   const v19 = one(children, path, N50, nillable(readAirportHeliportPropertyType), options);
   const v20 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v21 = many(children, path, N36, readAngleIndicationTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readAngleIndicationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -16487,7 +16579,10 @@ function readAngleIndicationTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N349, N350], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AngleIndicationExtension | $aixm511.AngleIndicationExtensionElement>(children, path, { [N349]: readAngleIndicationExtension, [N350]: readAngleIndicationExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AngleIndicationExtension | $aixm511.AngleIndicationExtensionElement>(children, path, { [N349]: readAngleIndicationExtension, [N350]: readAngleIndicationExtensionElement }, options, true), children, path, [N349, N350], [N349, N350], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAngleIndicationExtension: v1,
@@ -18848,7 +18943,7 @@ function readApronElementTimeSlice(
   const v17 = many(children, path, N394, nillable(readAirportSuppliesServicePropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v19 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v20 = many(children, path, N36, readApronElementTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readApronElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -19004,7 +19099,7 @@ function readApronElementTimeSliceType(
   const v17 = many(children, path, N394, nillable(readAirportSuppliesServicePropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v19 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v20 = many(children, path, N36, readApronElementTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readApronElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -19112,7 +19207,10 @@ function readApronElementTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N396, N397], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ApronElementExtension | $aixm511.ApronElementExtensionElement>(children, path, { [N396]: readApronElementExtension, [N397]: readApronElementExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ApronElementExtension | $aixm511.ApronElementExtensionElement>(children, path, { [N396]: readApronElementExtension, [N397]: readApronElementExtensionElement }, options, true), children, path, [N396, N397], [N396, N397], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractApronElementExtension: v1,
@@ -20056,7 +20154,7 @@ function readApronTimeSlice(
   const v11 = many(children, path, N156, nillable(readApronContaminationPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v14 = many(children, path, N36, readApronTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readApronTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -20182,7 +20280,7 @@ function readApronTimeSliceType(
   const v11 = many(children, path, N156, nillable(readApronContaminationPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v14 = many(children, path, N36, readApronTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readApronTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -20266,7 +20364,10 @@ function readApronTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N409, N410], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ApronExtension | $aixm511.ApronExtensionElement>(children, path, { [N409]: readApronExtension, [N410]: readApronExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ApronExtension | $aixm511.ApronExtensionElement>(children, path, { [N409]: readApronExtension, [N410]: readApronExtensionElement }, options, true), children, path, [N409, N410], [N409, N410], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractApronExtension: v1,
@@ -22165,7 +22266,7 @@ function readArrestingGearTimeSlice(
   const v17 = one(children, path, N798, nillable(readElevatedCurvePropertyType), options);
   const v18 = one(children, path, N799, nillable(readElevatedPointPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readArrestingGearTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readArrestingGearTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -22319,7 +22420,7 @@ function readArrestingGearTimeSliceType(
   const v17 = one(children, path, N798, nillable(readElevatedCurvePropertyType), options);
   const v18 = one(children, path, N799, nillable(readElevatedPointPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readArrestingGearTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readArrestingGearTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -22425,7 +22526,10 @@ function readArrestingGearTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N800, N801], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ArrestingGearExtension | $aixm511.ArrestingGearExtensionElement>(children, path, { [N800]: readArrestingGearExtension, [N801]: readArrestingGearExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ArrestingGearExtension | $aixm511.ArrestingGearExtensionElement>(children, path, { [N800]: readArrestingGearExtension, [N801]: readArrestingGearExtensionElement }, options, true), children, path, [N800, N801], [N800, N801], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractArrestingGearExtension: v1,
@@ -24286,7 +24390,7 @@ function readAuthorityForAirspaceTimeSlice(
   const v8 = one(children, path, N203, nillable(readOrganisationAuthorityPropertyType), options);
   const v9 = one(children, path, N847, nillable(readAirspacePropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAuthorityForAirspaceTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAuthorityForAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -24393,7 +24497,7 @@ function readAuthorityForAirspaceTimeSliceType(
   const v8 = one(children, path, N203, nillable(readOrganisationAuthorityPropertyType), options);
   const v9 = one(children, path, N847, nillable(readAirspacePropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readAuthorityForAirspaceTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readAuthorityForAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -24461,7 +24565,10 @@ function readAuthorityForAirspaceTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N848, N849], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.AuthorityForAirspaceExtension | $aixm511.AuthorityForAirspaceExtensionElement>(children, path, { [N848]: readAuthorityForAirspaceExtension, [N849]: readAuthorityForAirspaceExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AuthorityForAirspaceExtension | $aixm511.AuthorityForAirspaceExtensionElement>(children, path, { [N848]: readAuthorityForAirspaceExtension, [N849]: readAuthorityForAirspaceExtensionElement }, options, true), children, path, [N848, N849], [N848, N849], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractAuthorityForAirspaceExtension: v1,
@@ -28077,7 +28184,7 @@ function readChangeOverPointTimeSlice(
   const v13 = one(children, path, N888, nillable(readAirportHeliportPropertyType), options);
   const v14 = one(children, path, N889, nillable(readRoutePortionPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readChangeOverPointTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readChangeOverPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -28209,7 +28316,7 @@ function readChangeOverPointTimeSliceType(
   const v13 = one(children, path, N888, nillable(readAirportHeliportPropertyType), options);
   const v14 = one(children, path, N889, nillable(readRoutePortionPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readChangeOverPointTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readChangeOverPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -28297,7 +28404,10 @@ function readChangeOverPointTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N890, N891], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ChangeOverPointExtension | $aixm511.ChangeOverPointExtensionElement>(children, path, { [N890]: readChangeOverPointExtension, [N891]: readChangeOverPointExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ChangeOverPointExtension | $aixm511.ChangeOverPointExtensionElement>(children, path, { [N890]: readChangeOverPointExtension, [N891]: readChangeOverPointExtensionElement }, options, true), children, path, [N890, N891], [N890, N891], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractChangeOverPointExtension: v1,
@@ -31420,7 +31530,7 @@ function readCirclingAreaTimeSlice(
   const v10 = one(children, path, N363, nillable(readAircraftCharacteristicPropertyType), options);
   const v11 = many(children, path, N366, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readCirclingAreaTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readCirclingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -31541,7 +31651,7 @@ function readCirclingAreaTimeSliceType(
   const v10 = one(children, path, N363, nillable(readAircraftCharacteristicPropertyType), options);
   const v11 = many(children, path, N366, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readCirclingAreaTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readCirclingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -31621,7 +31731,10 @@ function readCirclingAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N976, N977], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.CirclingAreaExtension | $aixm511.CirclingAreaExtensionElement>(children, path, { [N976]: readCirclingAreaExtension, [N977]: readCirclingAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.CirclingAreaExtension | $aixm511.CirclingAreaExtensionElement>(children, path, { [N976]: readCirclingAreaExtension, [N977]: readCirclingAreaExtensionElement }, options, true), children, path, [N976, N977], [N976, N977], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractCirclingAreaExtension: v1,
@@ -41313,7 +41426,7 @@ function readConversion(
   const v8 = many(children, path, N1005, scalarElement(scalarString), options);
   const v9 = many(children, path, N1009, readCoordinateOperationAccuracy, options);
   const v10 = required(oneOf<$aixm511.Method | $aixm511.UsesMethod>(children, path, { [N1029]: readMethod, [N1030]: readUsesMethod }, options, true), path);
-  const v11 = choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue>(children, path, { [N1031]: readParameterValue, [N1032]: readUsesValue, [N1033]: readIncludesValue }, options);
+  const v11 = present(choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue | undefined>(children, path, { [N1031]: unlessUnknownMember(readParameterValue), [N1032]: unlessUnknownMember(readUsesValue), [N1033]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -41625,7 +41738,7 @@ function readConversionType(
   const v8 = many(children, path, N1005, scalarElement(scalarString), options);
   const v9 = many(children, path, N1009, readCoordinateOperationAccuracy, options);
   const v10 = required(oneOf<$aixm511.Method | $aixm511.UsesMethod>(children, path, { [N1029]: readMethod, [N1030]: readUsesMethod }, options, true), path);
-  const v11 = choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue>(children, path, { [N1031]: readParameterValue, [N1032]: readUsesValue, [N1033]: readIncludesValue }, options);
+  const v11 = present(choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue | undefined>(children, path, { [N1031]: unlessUnknownMember(readParameterValue), [N1032]: unlessUnknownMember(readUsesValue), [N1033]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -45982,7 +46095,7 @@ function readDeicingAreaTimeSlice(
   const v11 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v14 = many(children, path, N36, readDeicingAreaTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readDeicingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -46106,7 +46219,7 @@ function readDeicingAreaTimeSliceType(
   const v11 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v13 = many(children, path, N75, nillable(readApronAreaAvailabilityPropertyType), options);
-  const v14 = many(children, path, N36, readDeicingAreaTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readDeicingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -46188,7 +46301,10 @@ function readDeicingAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1066, N1067], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.DeicingAreaExtension | $aixm511.DeicingAreaExtensionElement>(children, path, { [N1066]: readDeicingAreaExtension, [N1067]: readDeicingAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.DeicingAreaExtension | $aixm511.DeicingAreaExtensionElement>(children, path, { [N1066]: readDeicingAreaExtension, [N1067]: readDeicingAreaExtensionElement }, options, true), children, path, [N1066, N1067], [N1066, N1067], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractDeicingAreaExtension: v1,
@@ -47855,7 +47971,7 @@ function readDesignatedPointTimeSlice(
   const v12 = one(children, path, N133, nillable(readAirportHeliportPropertyType), options);
   const v13 = one(children, path, N1086, nillable(readRunwayCentrelinePointPropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readDesignatedPointTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readDesignatedPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -47982,7 +48098,7 @@ function readDesignatedPointTimeSliceType(
   const v12 = one(children, path, N133, nillable(readAirportHeliportPropertyType), options);
   const v13 = one(children, path, N1086, nillable(readRunwayCentrelinePointPropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readDesignatedPointTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readDesignatedPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -48066,7 +48182,10 @@ function readDesignatedPointTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1087, N1088], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.DesignatedPointExtension | $aixm511.DesignatedPointExtensionElement>(children, path, { [N1087]: readDesignatedPointExtension, [N1088]: readDesignatedPointExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.DesignatedPointExtension | $aixm511.DesignatedPointExtensionElement>(children, path, { [N1087]: readDesignatedPointExtension, [N1088]: readDesignatedPointExtensionElement }, options, true), children, path, [N1087, N1088], [N1087, N1088], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractDesignatedPointExtension: v1,
@@ -49366,7 +49485,10 @@ function readDirectFlightPropertyType(
     reportUnread(element, children, path, scope, [N1106, N1107], ["nilReason"], false, options);
   }
   const v0 = attribute(element, "nilReason", path, scalarString, options);
-  const v1 = required(oneOf<$aixm511.DirectFlightClass | $aixm511.DirectFlightSegment>(children, path, { [N1106]: readDirectFlightClass, [N1107]: readDirectFlightSegment }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.DirectFlightClass | $aixm511.DirectFlightSegment>(children, path, { [N1106]: readDirectFlightClass, [N1107]: readDirectFlightSegment }, options, true), children, path, [N1106, N1107], [N1106, N1107], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     nilReason: v0,
     AbstractDirectFlight: v1,
@@ -50855,7 +50977,7 @@ function readDistanceIndicationTimeSlice(
   const v15 = one(children, path, N49, nillable(readTouchDownLiftOffPropertyType), options);
   const v16 = one(children, path, N50, nillable(readAirportHeliportPropertyType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readDistanceIndicationTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readDistanceIndicationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -50997,7 +51119,7 @@ function readDistanceIndicationTimeSliceType(
   const v15 = one(children, path, N49, nillable(readTouchDownLiftOffPropertyType), options);
   const v16 = one(children, path, N50, nillable(readAirportHeliportPropertyType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readDistanceIndicationTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readDistanceIndicationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -51093,7 +51215,10 @@ function readDistanceIndicationTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1136, N1137], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.DistanceIndicationExtension | $aixm511.DistanceIndicationExtensionElement>(children, path, { [N1136]: readDistanceIndicationExtension, [N1137]: readDistanceIndicationExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.DistanceIndicationExtension | $aixm511.DistanceIndicationExtensionElement>(children, path, { [N1136]: readDistanceIndicationExtension, [N1137]: readDistanceIndicationExtensionElement }, options, true), children, path, [N1136, N1137], [N1136, N1137], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractDistanceIndicationExtension: v1,
@@ -59604,7 +59729,7 @@ function readEventTimeSlice(
   const v17 = one(children, path, N1266, nillable(readContactInformationPropertyType), options);
   const v18 = one(children, path, N1267, nillable(readEventPropertyType), options);
   const v19 = many(children, path, N1268, nillable(readAISProductPropertyType), options);
-  const v20 = many(children, path, N1269, nillable(readAISMessagePropertyType), options);
+  const v20 = present(many(children, path, N1269, nillable(unlessUnknownMember(readAISMessagePropertyType)), options));
   const v21 = one(children, path, N1270, nillable(readUnitPropertyType), options);
   const v22 = many(children, path, N313, nillable(readNotePropertyType), options);
   const v23 = many(children, path, N314, readEventTimeSliceTypeExtension, options);
@@ -59915,7 +60040,7 @@ function readEventTimeSliceType(
   const v17 = one(children, path, N1266, nillable(readContactInformationPropertyType), options);
   const v18 = one(children, path, N1267, nillable(readEventPropertyType), options);
   const v19 = many(children, path, N1268, nillable(readAISProductPropertyType), options);
-  const v20 = many(children, path, N1269, nillable(readAISMessagePropertyType), options);
+  const v20 = present(many(children, path, N1269, nillable(unlessUnknownMember(readAISMessagePropertyType)), options));
   const v21 = one(children, path, N1270, nillable(readUnitPropertyType), options);
   const v22 = many(children, path, N313, nillable(readNotePropertyType), options);
   const v23 = many(children, path, N314, readEventTimeSliceTypeExtension, options);
@@ -60875,7 +61000,10 @@ function readExterior(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
     kind: "exterior",
@@ -66303,7 +66431,7 @@ function readFlightConditionElement(
   const v2 = one(children, path, N1358, nillable(readMeteorologyPropertyType), options);
   const v3 = one(children, path, N1359, nillable(readAircraftCharacteristicPropertyType), options);
   const v4 = one(children, path, N1360, nillable(readFlightCharacteristicPropertyType), options);
-  const v5 = one(children, path, N1361, nillable(readDirectFlightPropertyType), options);
+  const v5 = one(children, path, N1361, nillable(unlessUnknownMember(readDirectFlightPropertyType)), options);
   const v6 = one(children, path, N1362, nillable(readAirspaceBorderCrossingPropertyType), options);
   const v7 = one(children, path, N1363, nillable(readFlightConditionCombinationPropertyType), options);
   const v8 = one(children, path, N1364, nillable(readRoutePortionPropertyType), options);
@@ -66481,7 +66609,7 @@ function readFlightConditionElementType(
   const v2 = one(children, path, N1358, nillable(readMeteorologyPropertyType), options);
   const v3 = one(children, path, N1359, nillable(readAircraftCharacteristicPropertyType), options);
   const v4 = one(children, path, N1360, nillable(readFlightCharacteristicPropertyType), options);
-  const v5 = one(children, path, N1361, nillable(readDirectFlightPropertyType), options);
+  const v5 = one(children, path, N1361, nillable(unlessUnknownMember(readDirectFlightPropertyType)), options);
   const v6 = one(children, path, N1362, nillable(readAirspaceBorderCrossingPropertyType), options);
   const v7 = one(children, path, N1363, nillable(readFlightConditionCombinationPropertyType), options);
   const v8 = one(children, path, N1364, nillable(readRoutePortionPropertyType), options);
@@ -67110,7 +67238,7 @@ function readFlightRestrictionTimeSlice(
   const v10 = one(children, path, N1017, nillable(readFlightConditionCombinationPropertyType), options);
   const v11 = many(children, path, N1387, nillable(readFlightRestrictionRoutePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readFlightRestrictionTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readFlightRestrictionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -67229,7 +67357,7 @@ function readFlightRestrictionTimeSliceType(
   const v10 = one(children, path, N1017, nillable(readFlightConditionCombinationPropertyType), options);
   const v11 = many(children, path, N1387, nillable(readFlightRestrictionRoutePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readFlightRestrictionTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readFlightRestrictionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -67307,7 +67435,10 @@ function readFlightRestrictionTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1388, N1389], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.FlightRestrictionExtension | $aixm511.FlightRestrictionExtensionElement>(children, path, { [N1388]: readFlightRestrictionExtension, [N1389]: readFlightRestrictionExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.FlightRestrictionExtension | $aixm511.FlightRestrictionExtensionElement>(children, path, { [N1388]: readFlightRestrictionExtension, [N1389]: readFlightRestrictionExtensionElement }, options, true), children, path, [N1388, N1389], [N1388, N1389], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractFlightRestrictionExtension: v1,
@@ -67849,7 +67980,7 @@ function readFloatingDockSiteTimeSlice(
   const v6 = one(children, path, N60, readTimePrimitivePropertyType, options);
   const v7 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v8 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v9 = many(children, path, N36, readFloatingDockSiteTimeSliceTypeExtension, options);
+  const v9 = present(many(children, path, N36, unlessUnknownMember(readFloatingDockSiteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -67946,7 +68077,7 @@ function readFloatingDockSiteTimeSliceType(
   const v6 = one(children, path, N60, readTimePrimitivePropertyType, options);
   const v7 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v8 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v9 = many(children, path, N36, readFloatingDockSiteTimeSliceTypeExtension, options);
+  const v9 = present(many(children, path, N36, unlessUnknownMember(readFloatingDockSiteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -68006,7 +68137,10 @@ function readFloatingDockSiteTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1406, N1407], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.FloatingDockSiteExtension | $aixm511.FloatingDockSiteExtensionElement>(children, path, { [N1406]: readFloatingDockSiteExtension, [N1407]: readFloatingDockSiteExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.FloatingDockSiteExtension | $aixm511.FloatingDockSiteExtensionElement>(children, path, { [N1406]: readFloatingDockSiteExtension, [N1407]: readFloatingDockSiteExtensionElement }, options, true), children, path, [N1406, N1407], [N1406, N1407], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractFloatingDockSiteExtension: v1,
@@ -68766,7 +68900,7 @@ function readGeoBorderTimeSlice(
   const v8 = one(children, path, N66, nillable(readCodeGeoBorderType), options);
   const v9 = one(children, path, N1415, nillable(readCurvePropertyTypeType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readGeoBorderTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readGeoBorderTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -68873,7 +69007,7 @@ function readGeoBorderTimeSliceType(
   const v8 = one(children, path, N66, nillable(readCodeGeoBorderType), options);
   const v9 = one(children, path, N1415, nillable(readCurvePropertyTypeType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readGeoBorderTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readGeoBorderTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -68941,7 +69075,10 @@ function readGeoBorderTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1416, N1417], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.GeoBorderExtension | $aixm511.GeoBorderExtensionElement>(children, path, { [N1416]: readGeoBorderExtension, [N1417]: readGeoBorderExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.GeoBorderExtension | $aixm511.GeoBorderExtensionElement>(children, path, { [N1416]: readGeoBorderExtension, [N1417]: readGeoBorderExtensionElement }, options, true), children, path, [N1416, N1417], [N1416, N1417], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractGeoBorderExtension: v1,
@@ -74317,7 +74454,7 @@ function readGuidanceLineTimeSlice(
   const v15 = one(children, path, N32, nillable(readElevatedCurvePropertyType), options);
   const v16 = many(children, path, N1464, nillable(readTaxiwayPropertyType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readGuidanceLineTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readGuidanceLineTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -74469,7 +74606,7 @@ function readGuidanceLineTimeSliceType(
   const v15 = one(children, path, N32, nillable(readElevatedCurvePropertyType), options);
   const v16 = many(children, path, N1464, nillable(readTaxiwayPropertyType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readGuidanceLineTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readGuidanceLineTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -74575,7 +74712,10 @@ function readGuidanceLineTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1465, N1466], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.GuidanceLineExtension | $aixm511.GuidanceLineExtensionElement>(children, path, { [N1465]: readGuidanceLineExtension, [N1466]: readGuidanceLineExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.GuidanceLineExtension | $aixm511.GuidanceLineExtensionElement>(children, path, { [N1465]: readGuidanceLineExtension, [N1466]: readGuidanceLineExtensionElement }, options, true), children, path, [N1465, N1466], [N1465, N1466], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractGuidanceLineExtension: v1,
@@ -75160,12 +75300,12 @@ function readHoldingAssessmentTimeSlice(
   const v13 = one(children, path, N1468, nillable(readCodeYesNoType), options);
   const v14 = one(children, path, N1469, nillable(unlessEmpty(readValDistanceType, ["uom", "nilReason"])), options);
   const v15 = one(children, path, N1470, nillable(unlessEmpty(readValDistanceType, ["uom", "nilReason"])), options);
-  const v16 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v16 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v17 = one(children, path, N1472, nillable(readUnplannedHoldingPropertyType), options);
   const v18 = one(children, path, N1473, nillable(readHoldingPatternPropertyType), options);
   const v19 = many(children, path, N1474, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v20 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v21 = many(children, path, N36, readHoldingAssessmentTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readHoldingAssessmentTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -75319,12 +75459,12 @@ function readHoldingAssessmentTimeSliceType(
   const v13 = one(children, path, N1468, nillable(readCodeYesNoType), options);
   const v14 = one(children, path, N1469, nillable(unlessEmpty(readValDistanceType, ["uom", "nilReason"])), options);
   const v15 = one(children, path, N1470, nillable(unlessEmpty(readValDistanceType, ["uom", "nilReason"])), options);
-  const v16 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v16 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v17 = one(children, path, N1472, nillable(readUnplannedHoldingPropertyType), options);
   const v18 = one(children, path, N1473, nillable(readHoldingPatternPropertyType), options);
   const v19 = many(children, path, N1474, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v20 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v21 = many(children, path, N36, readHoldingAssessmentTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readHoldingAssessmentTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -75434,7 +75574,10 @@ function readHoldingAssessmentTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1475, N1476], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.HoldingAssessmentExtension | $aixm511.HoldingAssessmentExtensionElement>(children, path, { [N1475]: readHoldingAssessmentExtension, [N1476]: readHoldingAssessmentExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.HoldingAssessmentExtension | $aixm511.HoldingAssessmentExtensionElement>(children, path, { [N1475]: readHoldingAssessmentExtension, [N1476]: readHoldingAssessmentExtensionElement }, options, true), children, path, [N1475, N1476], [N1475, N1476], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractHoldingAssessmentExtension: v1,
@@ -75949,13 +76092,13 @@ function readHoldingPatternTimeSlice(
   const v16 = one(children, path, N27, nillable(unlessEmpty(readValSpeedType, ["uom", "nilReason"])), options);
   const v17 = one(children, path, N215, nillable(readTextInstructionType), options);
   const v18 = one(children, path, N1479, nillable(readCodeYesNoType), options);
-  const v19 = one(children, path, N1480, nillable(readSegmentPointPropertyType), options);
+  const v19 = one(children, path, N1480, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v20 = one(children, path, N1481, nillable(readHoldingPatternDistancePropertyType), options);
   const v21 = one(children, path, N1482, nillable(readHoldingPatternDurationPropertyType), options);
-  const v22 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v22 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v23 = one(children, path, N32, nillable(readCurvePropertyTypeType), options);
   const v24 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v25 = many(children, path, N36, readHoldingPatternTimeSliceTypeExtension, options);
+  const v25 = present(many(children, path, N36, unlessUnknownMember(readHoldingPatternTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -76126,13 +76269,13 @@ function readHoldingPatternTimeSliceType(
   const v16 = one(children, path, N27, nillable(unlessEmpty(readValSpeedType, ["uom", "nilReason"])), options);
   const v17 = one(children, path, N215, nillable(readTextInstructionType), options);
   const v18 = one(children, path, N1479, nillable(readCodeYesNoType), options);
-  const v19 = one(children, path, N1480, nillable(readSegmentPointPropertyType), options);
+  const v19 = one(children, path, N1480, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v20 = one(children, path, N1481, nillable(readHoldingPatternDistancePropertyType), options);
   const v21 = one(children, path, N1482, nillable(readHoldingPatternDurationPropertyType), options);
-  const v22 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v22 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v23 = one(children, path, N32, nillable(readCurvePropertyTypeType), options);
   const v24 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v25 = many(children, path, N36, readHoldingPatternTimeSliceTypeExtension, options);
+  const v25 = present(many(children, path, N36, unlessUnknownMember(readHoldingPatternTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -76256,7 +76399,10 @@ function readHoldingPatternTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1483, N1484], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.HoldingPatternExtension | $aixm511.HoldingPatternExtensionElement>(children, path, { [N1483]: readHoldingPatternExtension, [N1484]: readHoldingPatternExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.HoldingPatternExtension | $aixm511.HoldingPatternExtensionElement>(children, path, { [N1483]: readHoldingPatternExtension, [N1484]: readHoldingPatternExtensionElement }, options, true), children, path, [N1483, N1484], [N1483, N1484], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractHoldingPatternExtension: v1,
@@ -77300,7 +77446,10 @@ function readIncludesValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N517, N518], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), children, path, [N517, N518], [N517, N518], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "includesValue",
@@ -79361,7 +79510,10 @@ function readInterior(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N14, N15], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.LinearRing | $aixm511.Ring>(children, path, { [N14]: readLinearRing, [N15]: readRing }, options, true), children, path, [N14, N15], [N14, N15], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractRing: v0,
     kind: "interior",
@@ -84707,7 +84859,7 @@ function readMarkingBuoyTimeSlice(
   const v10 = one(children, path, N1572, nillable(readSeaplaneLandingAreaPropertyType), options);
   const v11 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readMarkingBuoyTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readMarkingBuoyTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -84824,7 +84976,7 @@ function readMarkingBuoyTimeSliceType(
   const v10 = one(children, path, N1572, nillable(readSeaplaneLandingAreaPropertyType), options);
   const v11 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readMarkingBuoyTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readMarkingBuoyTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -84900,7 +85052,10 @@ function readMarkingBuoyTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1573, N1574], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.MarkingBuoyExtension | $aixm511.MarkingBuoyExtensionElement>(children, path, { [N1573]: readMarkingBuoyExtension, [N1574]: readMarkingBuoyExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.MarkingBuoyExtension | $aixm511.MarkingBuoyExtensionElement>(children, path, { [N1573]: readMarkingBuoyExtension, [N1574]: readMarkingBuoyExtensionElement }, options, true), children, path, [N1573, N1574], [N1573, N1574], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractMarkingBuoyExtension: v1,
@@ -100905,7 +101060,7 @@ function readNavaidTimeSlice(
   const v19 = many(children, path, N1864, nillable(readAirportHeliportPropertyType), options);
   const v20 = many(children, path, N75, nillable(readNavaidOperationalStatusPropertyType), options);
   const v21 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v22 = many(children, path, N36, readNavaidTimeSliceTypeExtension, options);
+  const v22 = present(many(children, path, N36, unlessUnknownMember(readNavaidTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -101077,7 +101232,7 @@ function readNavaidTimeSliceType(
   const v19 = many(children, path, N1864, nillable(readAirportHeliportPropertyType), options);
   const v20 = many(children, path, N75, nillable(readNavaidOperationalStatusPropertyType), options);
   const v21 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v22 = many(children, path, N36, readNavaidTimeSliceTypeExtension, options);
+  const v22 = present(many(children, path, N36, unlessUnknownMember(readNavaidTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -101199,7 +101354,10 @@ function readNavaidTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1865, N1866], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.NavaidExtension | $aixm511.NavaidExtensionElement>(children, path, { [N1865]: readNavaidExtension, [N1866]: readNavaidExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.NavaidExtension | $aixm511.NavaidExtensionElement>(children, path, { [N1865]: readNavaidExtension, [N1866]: readNavaidExtensionElement }, options, true), children, path, [N1865, N1866], [N1865, N1866], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractNavaidExtension: v1,
@@ -101480,7 +101638,7 @@ function readNavigationAreaRestrictionTimeSlice(
   const v9 = one(children, path, N366, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v10 = one(children, path, N1868, nillable(readCircleSectorPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readNavigationAreaRestrictionTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readNavigationAreaRestrictionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -101594,7 +101752,7 @@ function readNavigationAreaRestrictionTimeSliceType(
   const v9 = one(children, path, N366, nillable(readObstacleAssessmentAreaPropertyType), options);
   const v10 = one(children, path, N1868, nillable(readCircleSectorPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readNavigationAreaRestrictionTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readNavigationAreaRestrictionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -101668,7 +101826,10 @@ function readNavigationAreaRestrictionTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1869, N1870], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.NavigationAreaRestrictionExtension | $aixm511.NavigationAreaRestrictionExtensionElement>(children, path, { [N1869]: readNavigationAreaRestrictionExtension, [N1870]: readNavigationAreaRestrictionExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.NavigationAreaRestrictionExtension | $aixm511.NavigationAreaRestrictionExtensionElement>(children, path, { [N1869]: readNavigationAreaRestrictionExtension, [N1870]: readNavigationAreaRestrictionExtensionElement }, options, true), children, path, [N1869, N1870], [N1869, N1870], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractNavigationAreaRestrictionExtension: v1,
@@ -101899,7 +102060,7 @@ function readNavigationAreaTimeSlice(
   const v16 = one(children, path, N1882, nillable(readTouchDownLiftOffPropertyType), options);
   const v17 = one(children, path, N1883, nillable(readAirportHeliportPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readNavigationAreaTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readNavigationAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -102048,7 +102209,7 @@ function readNavigationAreaTimeSliceType(
   const v16 = one(children, path, N1882, nillable(readTouchDownLiftOffPropertyType), options);
   const v17 = one(children, path, N1883, nillable(readAirportHeliportPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readNavigationAreaTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readNavigationAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -102150,7 +102311,10 @@ function readNavigationAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1884, N1885], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.NavigationAreaExtension | $aixm511.NavigationAreaExtensionElement>(children, path, { [N1884]: readNavigationAreaExtension, [N1885]: readNavigationAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.NavigationAreaExtension | $aixm511.NavigationAreaExtensionElement>(children, path, { [N1884]: readNavigationAreaExtension, [N1885]: readNavigationAreaExtensionElement }, options, true), children, path, [N1884, N1885], [N1884, N1885], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractNavigationAreaExtension: v1,
@@ -103297,7 +103461,7 @@ function readNonMovementAreaTimeSlice(
   const v7 = one(children, path, N407, nillable(readAirportHeliportPropertyType), options);
   const v8 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readNonMovementAreaTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readNonMovementAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -103399,7 +103563,7 @@ function readNonMovementAreaTimeSliceType(
   const v7 = one(children, path, N407, nillable(readAirportHeliportPropertyType), options);
   const v8 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readNonMovementAreaTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readNonMovementAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -103463,7 +103627,10 @@ function readNonMovementAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1890, N1891], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.NonMovementAreaExtension | $aixm511.NonMovementAreaExtensionElement>(children, path, { [N1890]: readNonMovementAreaExtension, [N1891]: readNonMovementAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.NonMovementAreaExtension | $aixm511.NonMovementAreaExtensionElement>(children, path, { [N1890]: readNonMovementAreaExtension, [N1891]: readNonMovementAreaExtensionElement }, options, true), children, path, [N1890, N1891], [N1890, N1891], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractNonMovementAreaExtension: v1,
@@ -105098,7 +105265,7 @@ function readObstacleAreaTimeSlice(
   const v12 = one(children, path, N1940, nillable(readSurfacePropertyTypeType), options);
   const v13 = many(children, path, N1941, nillable(readVerticalStructurePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readObstacleAreaTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readObstacleAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -105227,7 +105394,7 @@ function readObstacleAreaTimeSliceType(
   const v12 = one(children, path, N1940, nillable(readSurfacePropertyTypeType), options);
   const v13 = many(children, path, N1941, nillable(readVerticalStructurePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v15 = many(children, path, N36, readObstacleAreaTimeSliceTypeExtension, options);
+  const v15 = present(many(children, path, N36, unlessUnknownMember(readObstacleAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -105313,7 +105480,10 @@ function readObstacleAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1942, N1943], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ObstacleAreaExtension | $aixm511.ObstacleAreaExtensionElement>(children, path, { [N1942]: readObstacleAreaExtension, [N1943]: readObstacleAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ObstacleAreaExtension | $aixm511.ObstacleAreaExtensionElement>(children, path, { [N1942]: readObstacleAreaExtension, [N1943]: readObstacleAreaExtensionElement }, options, true), children, path, [N1942, N1943], [N1942, N1943], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractObstacleAreaExtension: v1,
@@ -107586,7 +107756,7 @@ function readOrganisationAuthorityTimeSlice(
   const v11 = many(children, path, N207, nillable(readContactInformationPropertyType), options);
   const v12 = many(children, path, N1985, nillable(readOrganisationAuthorityAssociationPropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readOrganisationAuthorityTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readOrganisationAuthorityTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -107712,7 +107882,7 @@ function readOrganisationAuthorityTimeSliceType(
   const v11 = many(children, path, N207, nillable(readContactInformationPropertyType), options);
   const v12 = many(children, path, N1985, nillable(readOrganisationAuthorityAssociationPropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readOrganisationAuthorityTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readOrganisationAuthorityTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -107796,7 +107966,10 @@ function readOrganisationAuthorityTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N1986, N1987], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.OrganisationAuthorityExtension | $aixm511.OrganisationAuthorityExtensionElement>(children, path, { [N1986]: readOrganisationAuthorityExtension, [N1987]: readOrganisationAuthorityExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.OrganisationAuthorityExtension | $aixm511.OrganisationAuthorityExtensionElement>(children, path, { [N1986]: readOrganisationAuthorityExtension, [N1987]: readOrganisationAuthorityExtensionElement }, options, true), children, path, [N1986, N1987], [N1986, N1987], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractOrganisationAuthorityExtension: v1,
@@ -108217,7 +108390,10 @@ function readParameterValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N517, N518], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), children, path, [N517, N518], [N517, N518], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "parameterValue",
@@ -108325,7 +108501,7 @@ function readParameterValueGroup(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N1031, N1032, N1033, N2000, N2001], [], false, options);
   }
-  const v0 = choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue>(children, path, { [N1031]: readParameterValue, [N1032]: readUsesValue, [N1033]: readIncludesValue }, options);
+  const v0 = present(choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue | undefined>(children, path, { [N1031]: unlessUnknownMember(readParameterValue), [N1032]: unlessUnknownMember(readUsesValue), [N1033]: unlessUnknownMember(readIncludesValue) }, options));
   const v1 = required(oneOf<$aixm511.Group | $aixm511.ValuesOfGroup>(children, path, { [N2000]: readGroup, [N2001]: readValuesOfGroup }, options, true), path);
   return {
     parameterValue: v0,
@@ -108501,7 +108677,7 @@ function readPassengerLoadingBridgeTimeSlice(
   const v8 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v9 = many(children, path, N2002, nillable(readAircraftStandPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readPassengerLoadingBridgeTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readPassengerLoadingBridgeTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -108610,7 +108786,7 @@ function readPassengerLoadingBridgeTimeSliceType(
   const v8 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v9 = many(children, path, N2002, nillable(readAircraftStandPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readPassengerLoadingBridgeTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readPassengerLoadingBridgeTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -108680,7 +108856,10 @@ function readPassengerLoadingBridgeTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2003, N2004], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.PassengerLoadingBridgeExtension | $aixm511.PassengerLoadingBridgeExtensionElement>(children, path, { [N2003]: readPassengerLoadingBridgeExtension, [N2004]: readPassengerLoadingBridgeExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.PassengerLoadingBridgeExtension | $aixm511.PassengerLoadingBridgeExtensionElement>(children, path, { [N2003]: readPassengerLoadingBridgeExtension, [N2004]: readPassengerLoadingBridgeExtensionElement }, options, true), children, path, [N2003, N2004], [N2003, N2004], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractPassengerLoadingBridgeExtension: v1,
@@ -109545,7 +109724,7 @@ function readPatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N2008, N2009, N2010, N2011, N2012, N2013], [], false, options);
   }
-  const v0 = choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere>(children, path, { [N2008]: readPolygonPatch, [N2009]: readTriangle, [N2010]: readRectangle, [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options);
+  const v0 = present(choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere | undefined>(children, path, { [N2008]: readPolygonPatch, [N2009]: unlessUnknownMember(readTriangle), [N2010]: unlessUnknownMember(readRectangle), [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "patches",
@@ -109724,7 +109903,7 @@ function readPilotControlledLightingTimeSlice(
   const v13 = many(children, path, N2018, nillable(readLightActivationPropertyType), options);
   const v14 = many(children, path, N2019, nillable(readGroundLightSystemPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readPilotControlledLightingTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readPilotControlledLightingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -109860,7 +110039,7 @@ function readPilotControlledLightingTimeSliceType(
   const v13 = many(children, path, N2018, nillable(readLightActivationPropertyType), options);
   const v14 = many(children, path, N2019, nillable(readGroundLightSystemPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readPilotControlledLightingTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readPilotControlledLightingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -109952,7 +110131,10 @@ function readPilotControlledLightingTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2020, N2021], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.PilotControlledLightingExtension | $aixm511.PilotControlledLightingExtensionElement>(children, path, { [N2020]: readPilotControlledLightingExtension, [N2021]: readPilotControlledLightingExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.PilotControlledLightingExtension | $aixm511.PilotControlledLightingExtensionElement>(children, path, { [N2020]: readPilotControlledLightingExtension, [N2021]: readPilotControlledLightingExtensionElement }, options, true), children, path, [N2020, N2021], [N2020, N2021], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractPilotControlledLightingExtension: v1,
@@ -111290,8 +111472,8 @@ function readPolygon(
   const v7 = attribute(element, "srsDimension", path, orAbsent(exactly(scalarNumber)), options);
   const v8 = attribute(element, "axisLabels", path, tokens(scalarString), options);
   const v9 = attribute(element, "uomLabels", path, tokens(scalarString), options);
-  const v10 = one(children, path, N2028, readAbstractRingPropertyType, options);
-  const v11 = many(children, path, N2029, readAbstractRingPropertyType, options);
+  const v10 = one(children, path, N2028, unlessUnknownMember(readAbstractRingPropertyType), options);
+  const v11 = present(many(children, path, N2029, unlessUnknownMember(readAbstractRingPropertyType), options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -111368,8 +111550,8 @@ function readPolygonPatch(
     reportUnread(element, children, path, scope, [N2028, N2029], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = one(children, path, N2028, readAbstractRingPropertyType, options);
-  const v2 = many(children, path, N2029, readAbstractRingPropertyType, options);
+  const v1 = one(children, path, N2028, unlessUnknownMember(readAbstractRingPropertyType), options);
+  const v2 = present(many(children, path, N2029, unlessUnknownMember(readAbstractRingPropertyType), options));
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -111405,7 +111587,7 @@ function readPolygonPatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N2008, N2009, N2010, N2011, N2012, N2013], [], false, options);
   }
-  const v0 = choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere>(children, path, { [N2008]: readPolygonPatch, [N2009]: readTriangle, [N2010]: readRectangle, [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options);
+  const v0 = present(choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere | undefined>(children, path, { [N2008]: readPolygonPatch, [N2009]: unlessUnknownMember(readTriangle), [N2010]: unlessUnknownMember(readRectangle), [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "polygonPatches",
@@ -113830,7 +114012,7 @@ function readProcedureDMETimeSlice(
   const v9 = one(children, path, N663, nillable(readDMEPropertyType), options);
   const v10 = one(children, path, N2066, nillable(readSegmentLegPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readProcedureDMETimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readProcedureDMETimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -113942,7 +114124,7 @@ function readProcedureDMETimeSliceType(
   const v9 = one(children, path, N663, nillable(readDMEPropertyType), options);
   const v10 = one(children, path, N2066, nillable(readSegmentLegPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readProcedureDMETimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readProcedureDMETimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -114014,7 +114196,10 @@ function readProcedureDMETimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2067, N2068], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.ProcedureDMEExtension | $aixm511.ProcedureDMEExtensionElement>(children, path, { [N2067]: readProcedureDMEExtension, [N2068]: readProcedureDMEExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.ProcedureDMEExtension | $aixm511.ProcedureDMEExtensionElement>(children, path, { [N2067]: readProcedureDMEExtension, [N2068]: readProcedureDMEExtensionElement }, options, true), children, path, [N2067, N2068], [N2067, N2068], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractProcedureDMEExtension: v1,
@@ -116443,7 +116628,7 @@ function readRadarSystemTimeSlice(
   const v14 = many(children, path, N2093, nillable(readRunwayPropertyType), options);
   const v15 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readRadarSystemTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readRadarSystemTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -116586,7 +116771,7 @@ function readRadarSystemTimeSliceType(
   const v14 = many(children, path, N2093, nillable(readRunwayPropertyType), options);
   const v15 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readRadarSystemTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readRadarSystemTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -116684,7 +116869,10 @@ function readRadarSystemTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2094, N2095], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RadarSystemExtension | $aixm511.RadarSystemExtensionElement>(children, path, { [N2094]: readRadarSystemExtension, [N2095]: readRadarSystemExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RadarSystemExtension | $aixm511.RadarSystemExtensionElement>(children, path, { [N2094]: readRadarSystemExtension, [N2095]: readRadarSystemExtensionElement }, options, true), children, path, [N2094, N2095], [N2094, N2095], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRadarSystemExtension: v1,
@@ -116926,7 +117114,7 @@ function readRadioCommunicationChannelTimeSlice(
   const v17 = many(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v18 = many(children, path, N75, nillable(readRadioCommunicationOperationalStatusPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readRadioCommunicationChannelTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readRadioCommunicationChannelTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -117082,7 +117270,7 @@ function readRadioCommunicationChannelTimeSliceType(
   const v17 = many(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v18 = many(children, path, N75, nillable(readRadioCommunicationOperationalStatusPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readRadioCommunicationChannelTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readRadioCommunicationChannelTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -117190,7 +117378,10 @@ function readRadioCommunicationChannelTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2103, N2104], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RadioCommunicationChannelExtension | $aixm511.RadioCommunicationChannelExtensionElement>(children, path, { [N2103]: readRadioCommunicationChannelExtension, [N2104]: readRadioCommunicationChannelExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RadioCommunicationChannelExtension | $aixm511.RadioCommunicationChannelExtensionElement>(children, path, { [N2103]: readRadioCommunicationChannelExtension, [N2104]: readRadioCommunicationChannelExtensionElement }, options, true), children, path, [N2103, N2104], [N2103, N2104], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRadioCommunicationChannelExtension: v1,
@@ -117595,7 +117786,7 @@ function readRadioFrequencyAreaTimeSlice(
   const v15 = many(children, path, N1877, nillable(readCircleSectorPropertyType), options);
   const v16 = many(children, path, N32, nillable(readSurfacePropertyTypeType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readRadioFrequencyAreaTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readRadioFrequencyAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -117741,7 +117932,7 @@ function readRadioFrequencyAreaTimeSliceType(
   const v15 = many(children, path, N1877, nillable(readCircleSectorPropertyType), options);
   const v16 = many(children, path, N32, nillable(readSurfacePropertyTypeType), options);
   const v17 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v18 = many(children, path, N36, readRadioFrequencyAreaTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readRadioFrequencyAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -117841,7 +118032,10 @@ function readRadioFrequencyAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2112, N2113], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RadioFrequencyAreaExtension | $aixm511.RadioFrequencyAreaExtensionElement>(children, path, { [N2112]: readRadioFrequencyAreaExtension, [N2113]: readRadioFrequencyAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RadioFrequencyAreaExtension | $aixm511.RadioFrequencyAreaExtensionElement>(children, path, { [N2112]: readRadioFrequencyAreaExtension, [N2113]: readRadioFrequencyAreaExtensionElement }, options, true), children, path, [N2112, N2113], [N2112, N2113], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRadioFrequencyAreaExtension: v1,
@@ -118372,7 +118566,10 @@ function readRectangle(
     reportUnread(element, children, path, scope, [N2028], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = required(one(children, path, N2028, readAbstractRingPropertyType, options, true), path + "/exterior");
+  const v1 = required(one(children, path, N2028, orUnknownMember(readAbstractRingPropertyType), options, true), path + "/exterior");
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -119751,7 +119948,7 @@ function readRoadTimeSlice(
   const v13 = many(children, path, N2124, nillable(readAircraftStandPropertyType), options);
   const v14 = one(children, path, N1940, nillable(readElevatedSurfacePropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readRoadTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readRoadTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -119885,7 +120082,7 @@ function readRoadTimeSliceType(
   const v13 = many(children, path, N2124, nillable(readAircraftStandPropertyType), options);
   const v14 = one(children, path, N1940, nillable(readElevatedSurfacePropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readRoadTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readRoadTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -119975,7 +120172,10 @@ function readRoadTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2125, N2126], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RoadExtension | $aixm511.RoadExtensionElement>(children, path, { [N2125]: readRoadExtension, [N2126]: readRoadExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RoadExtension | $aixm511.RoadExtensionElement>(children, path, { [N2125]: readRoadExtension, [N2126]: readRoadExtensionElement }, options, true), children, path, [N2125, N2126], [N2125, N2126], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRoadExtension: v1,
@@ -120429,7 +120629,7 @@ function readRouteDMETimeSlice(
   const v9 = one(children, path, N2129, nillable(readDMEPropertyType), options);
   const v10 = one(children, path, N889, nillable(readRoutePortionPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readRouteDMETimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readRouteDMETimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -120541,7 +120741,7 @@ function readRouteDMETimeSliceType(
   const v9 = one(children, path, N2129, nillable(readDMEPropertyType), options);
   const v10 = one(children, path, N889, nillable(readRoutePortionPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readRouteDMETimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readRouteDMETimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -120613,7 +120813,10 @@ function readRouteDMETimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2130, N2131], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RouteDMEExtension | $aixm511.RouteDMEExtensionElement>(children, path, { [N2130]: readRouteDMEExtension, [N2131]: readRouteDMEExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RouteDMEExtension | $aixm511.RouteDMEExtensionElement>(children, path, { [N2130]: readRouteDMEExtension, [N2131]: readRouteDMEExtensionElement }, options, true), children, path, [N2130, N2131], [N2130, N2131], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRouteDMEExtension: v1,
@@ -121250,7 +121453,7 @@ function readRouteSegmentTimeSlice(
   const v35 = one(children, path, N2154, nillable(readEnRouteSegmentPointPropertyType), options);
   const v36 = many(children, path, N75, nillable(readRouteAvailabilityPropertyType), options);
   const v37 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v38 = many(children, path, N36, readRouteSegmentTimeSliceTypeExtension, options);
+  const v38 = present(many(children, path, N36, unlessUnknownMember(readRouteSegmentTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -121494,7 +121697,7 @@ function readRouteSegmentTimeSliceType(
   const v35 = one(children, path, N2154, nillable(readEnRouteSegmentPointPropertyType), options);
   const v36 = many(children, path, N75, nillable(readRouteAvailabilityPropertyType), options);
   const v37 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v38 = many(children, path, N36, readRouteSegmentTimeSliceTypeExtension, options);
+  const v38 = present(many(children, path, N36, unlessUnknownMember(readRouteSegmentTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -121672,7 +121875,10 @@ function readRouteSegmentTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2155, N2156], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RouteSegmentExtension | $aixm511.RouteSegmentExtensionElement>(children, path, { [N2155]: readRouteSegmentExtension, [N2156]: readRouteSegmentExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RouteSegmentExtension | $aixm511.RouteSegmentExtensionElement>(children, path, { [N2155]: readRouteSegmentExtension, [N2156]: readRouteSegmentExtensionElement }, options, true), children, path, [N2155, N2156], [N2155, N2156], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRouteSegmentExtension: v1,
@@ -121729,7 +121935,7 @@ function readRouteTimeSlice(
   const v17 = one(children, path, N2163, nillable(readCodeMilitaryTrainingType), options);
   const v18 = one(children, path, N2164, nillable(readOrganisationAuthorityPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readRouteTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readRouteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -121881,7 +122087,7 @@ function readRouteTimeSliceType(
   const v17 = one(children, path, N2163, nillable(readCodeMilitaryTrainingType), options);
   const v18 = one(children, path, N2164, nillable(readOrganisationAuthorityPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v20 = many(children, path, N36, readRouteTimeSliceTypeExtension, options);
+  const v20 = present(many(children, path, N36, unlessUnknownMember(readRouteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -121985,7 +122191,10 @@ function readRouteTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2165, N2166], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RouteExtension | $aixm511.RouteExtensionElement>(children, path, { [N2165]: readRouteExtension, [N2166]: readRouteExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RouteExtension | $aixm511.RouteExtensionElement>(children, path, { [N2165]: readRouteExtension, [N2166]: readRouteExtensionElement }, options, true), children, path, [N2165, N2166], [N2165, N2166], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRouteExtension: v1,
@@ -122384,7 +122593,7 @@ function readRulesProceduresTimeSlice(
   const v10 = many(children, path, N2169, nillable(readAirportHeliportPropertyType), options);
   const v11 = many(children, path, N2170, nillable(readAirspacePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readRulesProceduresTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readRulesProceduresTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -122505,7 +122714,7 @@ function readRulesProceduresTimeSliceType(
   const v10 = many(children, path, N2169, nillable(readAirportHeliportPropertyType), options);
   const v11 = many(children, path, N2170, nillable(readAirspacePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readRulesProceduresTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readRulesProceduresTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -122585,7 +122794,10 @@ function readRulesProceduresTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2171, N2172], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RulesProceduresExtension | $aixm511.RulesProceduresExtensionElement>(children, path, { [N2171]: readRulesProceduresExtension, [N2172]: readRulesProceduresExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RulesProceduresExtension | $aixm511.RulesProceduresExtensionElement>(children, path, { [N2171]: readRulesProceduresExtension, [N2172]: readRulesProceduresExtensionElement }, options, true), children, path, [N2171, N2172], [N2171, N2172], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRulesProceduresExtension: v1,
@@ -123014,7 +123226,7 @@ function readRunwayBlastPadTimeSlice(
   const v10 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v11 = one(children, path, N154, nillable(readSurfaceCharacteristicsPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readRunwayBlastPadTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readRunwayBlastPadTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -123131,7 +123343,7 @@ function readRunwayBlastPadTimeSliceType(
   const v10 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v11 = one(children, path, N154, nillable(readSurfaceCharacteristicsPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readRunwayBlastPadTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readRunwayBlastPadTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -123207,7 +123419,10 @@ function readRunwayBlastPadTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2183, N2184], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayBlastPadExtension | $aixm511.RunwayBlastPadExtensionElement>(children, path, { [N2183]: readRunwayBlastPadExtension, [N2184]: readRunwayBlastPadExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayBlastPadExtension | $aixm511.RunwayBlastPadExtensionElement>(children, path, { [N2183]: readRunwayBlastPadExtension, [N2184]: readRunwayBlastPadExtensionElement }, options, true), children, path, [N2183, N2184], [N2183, N2184], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayBlastPadExtension: v1,
@@ -123443,7 +123658,7 @@ function readRunwayCentrelinePointTimeSlice(
   const v11 = many(children, path, N2186, nillable(readRunwayDeclaredDistancePropertyType), options);
   const v12 = many(children, path, N1863, nillable(readNavaidEquipmentDistancePropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readRunwayCentrelinePointTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readRunwayCentrelinePointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -123569,7 +123784,7 @@ function readRunwayCentrelinePointTimeSliceType(
   const v11 = many(children, path, N2186, nillable(readRunwayDeclaredDistancePropertyType), options);
   const v12 = many(children, path, N1863, nillable(readNavaidEquipmentDistancePropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readRunwayCentrelinePointTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readRunwayCentrelinePointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -123653,7 +123868,10 @@ function readRunwayCentrelinePointTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2187, N2188], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayCentrelinePointExtension | $aixm511.RunwayCentrelinePointExtensionElement>(children, path, { [N2187]: readRunwayCentrelinePointExtension, [N2188]: readRunwayCentrelinePointExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayCentrelinePointExtension | $aixm511.RunwayCentrelinePointExtensionElement>(children, path, { [N2187]: readRunwayCentrelinePointExtension, [N2188]: readRunwayCentrelinePointExtensionElement }, options, true), children, path, [N2187, N2188], [N2187, N2188], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayCentrelinePointExtension: v1,
@@ -124963,7 +125181,7 @@ function readRunwayDirectionTimeSlice(
   const v20 = one(children, path, N2214, nillable(readRunwayElementPropertyType), options);
   const v21 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v22 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v23 = many(children, path, N36, readRunwayDirectionTimeSliceTypeExtension, options);
+  const v23 = present(many(children, path, N36, unlessUnknownMember(readRunwayDirectionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -125132,7 +125350,7 @@ function readRunwayDirectionTimeSliceType(
   const v20 = one(children, path, N2214, nillable(readRunwayElementPropertyType), options);
   const v21 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v22 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v23 = many(children, path, N36, readRunwayDirectionTimeSliceTypeExtension, options);
+  const v23 = present(many(children, path, N36, unlessUnknownMember(readRunwayDirectionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -125250,7 +125468,10 @@ function readRunwayDirectionTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2215, N2216], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayDirectionExtension | $aixm511.RunwayDirectionExtensionElement>(children, path, { [N2215]: readRunwayDirectionExtension, [N2216]: readRunwayDirectionExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayDirectionExtension | $aixm511.RunwayDirectionExtensionElement>(children, path, { [N2215]: readRunwayDirectionExtension, [N2216]: readRunwayDirectionExtensionElement }, options, true), children, path, [N2215, N2216], [N2215, N2216], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayDirectionExtension: v1,
@@ -125488,7 +125709,7 @@ function readRunwayElementTimeSlice(
   const v13 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v15 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v16 = many(children, path, N36, readRunwayElementTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readRunwayElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -125624,7 +125845,7 @@ function readRunwayElementTimeSliceType(
   const v13 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v15 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v16 = many(children, path, N36, readRunwayElementTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readRunwayElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -125716,7 +125937,10 @@ function readRunwayElementTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2219, N2220], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayElementExtension | $aixm511.RunwayElementExtensionElement>(children, path, { [N2219]: readRunwayElementExtension, [N2220]: readRunwayElementExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayElementExtension | $aixm511.RunwayElementExtensionElement>(children, path, { [N2219]: readRunwayElementExtension, [N2220]: readRunwayElementExtensionElement }, options, true), children, path, [N2219, N2220], [N2219, N2220], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayElementExtension: v1,
@@ -127410,7 +127634,7 @@ function readRunwayTimeSlice(
   const v21 = many(children, path, N2243, nillable(readRunwayContaminationPropertyType), options);
   const v22 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v23 = many(children, path, N2244, nillable(readRunwaySectionContaminationPropertyType), options);
-  const v24 = many(children, path, N36, readRunwayTimeSliceTypeExtension, options);
+  const v24 = present(many(children, path, N36, unlessUnknownMember(readRunwayTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -127586,7 +127810,7 @@ function readRunwayTimeSliceType(
   const v21 = many(children, path, N2243, nillable(readRunwayContaminationPropertyType), options);
   const v22 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v23 = many(children, path, N2244, nillable(readRunwaySectionContaminationPropertyType), options);
-  const v24 = many(children, path, N36, readRunwayTimeSliceTypeExtension, options);
+  const v24 = present(many(children, path, N36, unlessUnknownMember(readRunwayTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -127710,7 +127934,10 @@ function readRunwayTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2245, N2246], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayExtension | $aixm511.RunwayExtensionElement>(children, path, { [N2245]: readRunwayExtension, [N2246]: readRunwayExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayExtension | $aixm511.RunwayExtensionElement>(children, path, { [N2245]: readRunwayExtension, [N2246]: readRunwayExtensionElement }, options, true), children, path, [N2245, N2246], [N2245, N2246], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayExtension: v1,
@@ -127874,7 +128101,7 @@ function readRunwayVisualRangeTimeSlice(
   const v8 = many(children, path, N2202, nillable(readRunwayDirectionPropertyType), options);
   const v9 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readRunwayVisualRangeTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readRunwayVisualRangeTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -127983,7 +128210,7 @@ function readRunwayVisualRangeTimeSliceType(
   const v8 = many(children, path, N2202, nillable(readRunwayDirectionPropertyType), options);
   const v9 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readRunwayVisualRangeTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readRunwayVisualRangeTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -128053,7 +128280,10 @@ function readRunwayVisualRangeTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2248, N2249], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.RunwayVisualRangeExtension | $aixm511.RunwayVisualRangeExtensionElement>(children, path, { [N2248]: readRunwayVisualRangeExtension, [N2249]: readRunwayVisualRangeExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.RunwayVisualRangeExtension | $aixm511.RunwayVisualRangeExtensionElement>(children, path, { [N2248]: readRunwayVisualRangeExtension, [N2249]: readRunwayVisualRangeExtensionElement }, options, true), children, path, [N2248, N2249], [N2248, N2249], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractRunwayVisualRangeExtension: v1,
@@ -128463,7 +128693,7 @@ function readSafeAltitudeAreaTimeSlice(
   const v14 = many(children, path, N1877, nillable(readSafeAltitudeAreaSectorPropertyType), options);
   const v15 = many(children, path, N89, nillable(readAirportHeliportPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readSafeAltitudeAreaTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readSafeAltitudeAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -128604,7 +128834,7 @@ function readSafeAltitudeAreaTimeSliceType(
   const v14 = many(children, path, N1877, nillable(readSafeAltitudeAreaSectorPropertyType), options);
   const v15 = many(children, path, N89, nillable(readAirportHeliportPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readSafeAltitudeAreaTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readSafeAltitudeAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -128700,7 +128930,10 @@ function readSafeAltitudeAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2253, N2254], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SafeAltitudeAreaExtension | $aixm511.SafeAltitudeAreaExtensionElement>(children, path, { [N2253]: readSafeAltitudeAreaExtension, [N2254]: readSafeAltitudeAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SafeAltitudeAreaExtension | $aixm511.SafeAltitudeAreaExtensionElement>(children, path, { [N2253]: readSafeAltitudeAreaExtension, [N2254]: readSafeAltitudeAreaExtensionElement }, options, true), children, path, [N2253, N2254], [N2253, N2254], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSafeAltitudeAreaExtension: v1,
@@ -129597,7 +129830,7 @@ function readSeaplaneLandingAreaTimeSlice(
   const v9 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v11 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v12 = many(children, path, N36, readSeaplaneLandingAreaTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readSeaplaneLandingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -129715,7 +129948,7 @@ function readSeaplaneLandingAreaTimeSliceType(
   const v9 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v11 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v12 = many(children, path, N36, readSeaplaneLandingAreaTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readSeaplaneLandingAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -129793,7 +130026,10 @@ function readSeaplaneLandingAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2259, N2260], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SeaplaneLandingAreaExtension | $aixm511.SeaplaneLandingAreaExtensionElement>(children, path, { [N2259]: readSeaplaneLandingAreaExtension, [N2260]: readSeaplaneLandingAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SeaplaneLandingAreaExtension | $aixm511.SeaplaneLandingAreaExtensionElement>(children, path, { [N2259]: readSeaplaneLandingAreaExtension, [N2260]: readSeaplaneLandingAreaExtensionElement }, options, true), children, path, [N2259, N2260], [N2259, N2260], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSeaplaneLandingAreaExtension: v1,
@@ -130025,7 +130261,7 @@ function readSeaplaneRampSiteTimeSlice(
   const v7 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v8 = one(children, path, N277, nillable(readElevatedCurvePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readSeaplaneRampSiteTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readSeaplaneRampSiteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -130127,7 +130363,7 @@ function readSeaplaneRampSiteTimeSliceType(
   const v7 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v8 = one(children, path, N277, nillable(readElevatedCurvePropertyType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readSeaplaneRampSiteTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readSeaplaneRampSiteTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -130191,7 +130427,10 @@ function readSeaplaneRampSiteTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2261, N2262], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SeaplaneRampSiteExtension | $aixm511.SeaplaneRampSiteExtensionElement>(children, path, { [N2261]: readSeaplaneRampSiteExtension, [N2262]: readSeaplaneRampSiteExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SeaplaneRampSiteExtension | $aixm511.SeaplaneRampSiteExtensionElement>(children, path, { [N2261]: readSeaplaneRampSiteExtension, [N2262]: readSeaplaneRampSiteExtensionElement }, options, true), children, path, [N2261, N2262], [N2261, N2262], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSeaplaneRampSiteExtension: v1,
@@ -131746,7 +131985,10 @@ function readSegmentPointPropertyType(
     reportUnread(element, children, path, scope, [N54, N1241, N2278], ["nilReason"], false, options);
   }
   const v0 = attribute(element, "nilReason", path, scalarString, options);
-  const v1 = required(oneOf<$aixm511.AerialRefuellingPoint | $aixm511.EnRouteSegmentPoint | $aixm511.TerminalSegmentPoint>(children, path, { [N54]: readAerialRefuellingPoint, [N1241]: readEnRouteSegmentPoint, [N2278]: readTerminalSegmentPoint }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.AerialRefuellingPoint | $aixm511.EnRouteSegmentPoint | $aixm511.TerminalSegmentPoint>(children, path, { [N54]: readAerialRefuellingPoint, [N1241]: readEnRouteSegmentPoint, [N2278]: readTerminalSegmentPoint }, options, true), children, path, [N54, N1241, N2278], [N54, N1241, N2278], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     nilReason: v0,
     AbstractSegmentPoint: v1,
@@ -132538,7 +132780,7 @@ function readSignificantPointInAirspaceTimeSlice(
   const v14 = one(children, path, N887, nillable(readTouchDownLiftOffPropertyType), options);
   const v15 = one(children, path, N888, nillable(readAirportHeliportPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readSignificantPointInAirspaceTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readSignificantPointInAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -132675,7 +132917,7 @@ function readSignificantPointInAirspaceTimeSliceType(
   const v14 = one(children, path, N887, nillable(readTouchDownLiftOffPropertyType), options);
   const v15 = one(children, path, N888, nillable(readAirportHeliportPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v17 = many(children, path, N36, readSignificantPointInAirspaceTimeSliceTypeExtension, options);
+  const v17 = present(many(children, path, N36, unlessUnknownMember(readSignificantPointInAirspaceTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -132767,7 +133009,10 @@ function readSignificantPointInAirspaceTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2282, N2283], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SignificantPointInAirspaceExtension | $aixm511.SignificantPointInAirspaceExtensionElement>(children, path, { [N2282]: readSignificantPointInAirspaceExtension, [N2283]: readSignificantPointInAirspaceExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SignificantPointInAirspaceExtension | $aixm511.SignificantPointInAirspaceExtensionElement>(children, path, { [N2282]: readSignificantPointInAirspaceExtension, [N2283]: readSignificantPointInAirspaceExtensionElement }, options, true), children, path, [N2282, N2283], [N2282, N2283], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSignificantPointInAirspaceExtension: v1,
@@ -133902,7 +134147,7 @@ function readSpecialDateTimeSlice(
   const v10 = one(children, path, N65, nillable(readTextNameType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v12 = one(children, path, N856, nillable(readOrganisationAuthorityPropertyType), options);
-  const v13 = many(children, path, N36, readSpecialDateTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readSpecialDateTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -134019,7 +134264,7 @@ function readSpecialDateTimeSliceType(
   const v10 = one(children, path, N65, nillable(readTextNameType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v12 = one(children, path, N856, nillable(readOrganisationAuthorityPropertyType), options);
-  const v13 = many(children, path, N36, readSpecialDateTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readSpecialDateTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -134095,7 +134340,10 @@ function readSpecialDateTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2288, N2289], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SpecialDateExtension | $aixm511.SpecialDateExtensionElement>(children, path, { [N2288]: readSpecialDateExtension, [N2289]: readSpecialDateExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SpecialDateExtension | $aixm511.SpecialDateExtensionElement>(children, path, { [N2288]: readSpecialDateExtension, [N2289]: readSpecialDateExtensionElement }, options, true), children, path, [N2288, N2289], [N2288, N2289], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSpecialDateExtension: v1,
@@ -134498,7 +134746,7 @@ function readSpecialNavigationStationTimeSlice(
   const v13 = one(children, path, N398, nillable(readElevatedPointPropertyType), options);
   const v14 = many(children, path, N75, nillable(readSpecialNavigationStationStatusPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readSpecialNavigationStationTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readSpecialNavigationStationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -134632,7 +134880,7 @@ function readSpecialNavigationStationTimeSliceType(
   const v13 = one(children, path, N398, nillable(readElevatedPointPropertyType), options);
   const v14 = many(children, path, N75, nillable(readSpecialNavigationStationStatusPropertyType), options);
   const v15 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v16 = many(children, path, N36, readSpecialNavigationStationTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readSpecialNavigationStationTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -134722,7 +134970,10 @@ function readSpecialNavigationStationTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2293, N2294], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SpecialNavigationStationExtension | $aixm511.SpecialNavigationStationExtensionElement>(children, path, { [N2293]: readSpecialNavigationStationExtension, [N2294]: readSpecialNavigationStationExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SpecialNavigationStationExtension | $aixm511.SpecialNavigationStationExtensionElement>(children, path, { [N2293]: readSpecialNavigationStationExtension, [N2294]: readSpecialNavigationStationExtensionElement }, options, true), children, path, [N2293, N2294], [N2293, N2294], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSpecialNavigationStationExtension: v1,
@@ -134956,7 +135207,7 @@ function readSpecialNavigationSystemTimeSlice(
   const v9 = one(children, path, N65, nillable(readTextNameType), options);
   const v10 = one(children, path, N203, nillable(readAuthorityForSpecialNavigationSystemPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readSpecialNavigationSystemTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readSpecialNavigationSystemTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -135068,7 +135319,7 @@ function readSpecialNavigationSystemTimeSliceType(
   const v9 = one(children, path, N65, nillable(readTextNameType), options);
   const v10 = one(children, path, N203, nillable(readAuthorityForSpecialNavigationSystemPropertyType), options);
   const v11 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v12 = many(children, path, N36, readSpecialNavigationSystemTimeSliceTypeExtension, options);
+  const v12 = present(many(children, path, N36, unlessUnknownMember(readSpecialNavigationSystemTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -135140,7 +135391,10 @@ function readSpecialNavigationSystemTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2295, N2296], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SpecialNavigationSystemExtension | $aixm511.SpecialNavigationSystemExtensionElement>(children, path, { [N2295]: readSpecialNavigationSystemExtension, [N2296]: readSpecialNavigationSystemExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SpecialNavigationSystemExtension | $aixm511.SpecialNavigationSystemExtensionElement>(children, path, { [N2295]: readSpecialNavigationSystemExtension, [N2296]: readSpecialNavigationSystemExtensionElement }, options, true), children, path, [N2295, N2296], [N2295, N2296], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSpecialNavigationSystemExtension: v1,
@@ -137003,7 +137257,7 @@ function readStandardLevelColumnTimeSlice(
   const v10 = many(children, path, N2140, nillable(readStandardLevelPropertyType), options);
   const v11 = one(children, path, N2307, nillable(readStandardLevelTablePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readStandardLevelColumnTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelColumnTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137122,7 +137376,7 @@ function readStandardLevelColumnTimeSliceType(
   const v10 = many(children, path, N2140, nillable(readStandardLevelPropertyType), options);
   const v11 = one(children, path, N2307, nillable(readStandardLevelTablePropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readStandardLevelColumnTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelColumnTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137200,7 +137454,10 @@ function readStandardLevelColumnTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2308, N2309], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.StandardLevelColumnExtension | $aixm511.StandardLevelColumnExtensionElement>(children, path, { [N2308]: readStandardLevelColumnExtension, [N2309]: readStandardLevelColumnExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.StandardLevelColumnExtension | $aixm511.StandardLevelColumnExtensionElement>(children, path, { [N2308]: readStandardLevelColumnExtension, [N2309]: readStandardLevelColumnExtensionElement }, options, true), children, path, [N2308, N2309], [N2308, N2309], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractStandardLevelColumnExtension: v1,
@@ -137395,7 +137652,7 @@ function readStandardLevelSectorTimeSlice(
   const v11 = many(children, path, N2313, nillable(readAirspacePropertyType), options);
   const v12 = one(children, path, N2314, nillable(readStandardLevelColumnPropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readStandardLevelSectorTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelSectorTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137519,7 +137776,7 @@ function readStandardLevelSectorTimeSliceType(
   const v11 = many(children, path, N2313, nillable(readAirspacePropertyType), options);
   const v12 = one(children, path, N2314, nillable(readStandardLevelColumnPropertyType), options);
   const v13 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v14 = many(children, path, N36, readStandardLevelSectorTimeSliceTypeExtension, options);
+  const v14 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelSectorTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137601,7 +137858,10 @@ function readStandardLevelSectorTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2315, N2316], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.StandardLevelSectorExtension | $aixm511.StandardLevelSectorExtensionElement>(children, path, { [N2315]: readStandardLevelSectorExtension, [N2316]: readStandardLevelSectorExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.StandardLevelSectorExtension | $aixm511.StandardLevelSectorExtensionElement>(children, path, { [N2315]: readStandardLevelSectorExtension, [N2316]: readStandardLevelSectorExtensionElement }, options, true), children, path, [N2315, N2316], [N2315, N2316], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractStandardLevelSectorExtension: v1,
@@ -137833,7 +138093,7 @@ function readStandardLevelTableTimeSlice(
   const v7 = one(children, path, N65, nillable(readCodeLevelTableDesignatorType), options);
   const v8 = one(children, path, N2317, nillable(readCodeYesNoType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readStandardLevelTableTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelTableTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137935,7 +138195,7 @@ function readStandardLevelTableTimeSliceType(
   const v7 = one(children, path, N65, nillable(readCodeLevelTableDesignatorType), options);
   const v8 = one(children, path, N2317, nillable(readCodeYesNoType), options);
   const v9 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v10 = many(children, path, N36, readStandardLevelTableTimeSliceTypeExtension, options);
+  const v10 = present(many(children, path, N36, unlessUnknownMember(readStandardLevelTableTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -137999,7 +138259,10 @@ function readStandardLevelTableTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2318, N2319], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.StandardLevelTableExtension | $aixm511.StandardLevelTableExtensionElement>(children, path, { [N2318]: readStandardLevelTableExtension, [N2319]: readStandardLevelTableExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.StandardLevelTableExtension | $aixm511.StandardLevelTableExtensionElement>(children, path, { [N2318]: readStandardLevelTableExtension, [N2319]: readStandardLevelTableExtensionElement }, options, true), children, path, [N2318, N2319], [N2318, N2319], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractStandardLevelTableExtension: v1,
@@ -140906,7 +141169,7 @@ function readSurveyControlPointTimeSlice(
   const v8 = one(children, path, N407, nillable(readAirportHeliportPropertyType), options);
   const v9 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readSurveyControlPointTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readSurveyControlPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -141013,7 +141276,7 @@ function readSurveyControlPointTimeSliceType(
   const v8 = one(children, path, N407, nillable(readAirportHeliportPropertyType), options);
   const v9 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v10 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v11 = many(children, path, N36, readSurveyControlPointTimeSliceTypeExtension, options);
+  const v11 = present(many(children, path, N36, unlessUnknownMember(readSurveyControlPointTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -141081,7 +141344,10 @@ function readSurveyControlPointTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2341, N2342], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.SurveyControlPointExtension | $aixm511.SurveyControlPointExtensionElement>(children, path, { [N2341]: readSurveyControlPointExtension, [N2342]: readSurveyControlPointExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.SurveyControlPointExtension | $aixm511.SurveyControlPointExtensionElement>(children, path, { [N2341]: readSurveyControlPointExtension, [N2342]: readSurveyControlPointExtensionElement }, options, true), children, path, [N2341, N2342], [N2341, N2342], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractSurveyControlPointExtension: v1,
@@ -143245,7 +143511,7 @@ function readTaxiHoldingPositionTimeSlice(
   const v10 = many(children, path, N2353, nillable(readRunwayPropertyType), options);
   const v11 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readTaxiHoldingPositionTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readTaxiHoldingPositionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -143364,7 +143630,7 @@ function readTaxiHoldingPositionTimeSliceType(
   const v10 = many(children, path, N2353, nillable(readRunwayPropertyType), options);
   const v11 = one(children, path, N89, nillable(readElevatedPointPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readTaxiHoldingPositionTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readTaxiHoldingPositionTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -143442,7 +143708,10 @@ function readTaxiHoldingPositionTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2354, N2355], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.TaxiHoldingPositionExtension | $aixm511.TaxiHoldingPositionExtensionElement>(children, path, { [N2354]: readTaxiHoldingPositionExtension, [N2355]: readTaxiHoldingPositionExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.TaxiHoldingPositionExtension | $aixm511.TaxiHoldingPositionExtensionElement>(children, path, { [N2354]: readTaxiHoldingPositionExtension, [N2355]: readTaxiHoldingPositionExtensionElement }, options, true), children, path, [N2354, N2355], [N2354, N2355], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractTaxiHoldingPositionExtension: v1,
@@ -144001,7 +144270,7 @@ function readTaxiwayElementTimeSlice(
   const v13 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v15 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v16 = many(children, path, N36, readTaxiwayElementTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readTaxiwayElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -144135,7 +144404,7 @@ function readTaxiwayElementTimeSliceType(
   const v13 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v14 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v15 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v16 = many(children, path, N36, readTaxiwayElementTimeSliceTypeExtension, options);
+  const v16 = present(many(children, path, N36, unlessUnknownMember(readTaxiwayElementTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -144225,7 +144494,10 @@ function readTaxiwayElementTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2358, N2359], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.TaxiwayElementExtension | $aixm511.TaxiwayElementExtensionElement>(children, path, { [N2358]: readTaxiwayElementExtension, [N2359]: readTaxiwayElementExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.TaxiwayElementExtension | $aixm511.TaxiwayElementExtensionElement>(children, path, { [N2358]: readTaxiwayElementExtension, [N2359]: readTaxiwayElementExtensionElement }, options, true), children, path, [N2358, N2359], [N2358, N2359], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractTaxiwayElementExtension: v1,
@@ -145183,7 +145455,7 @@ function readTaxiwayTimeSlice(
   const v15 = many(children, path, N156, nillable(readTaxiwayContaminationPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v17 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v18 = many(children, path, N36, readTaxiwayTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readTaxiwayTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -145329,7 +145601,7 @@ function readTaxiwayTimeSliceType(
   const v15 = many(children, path, N156, nillable(readTaxiwayContaminationPropertyType), options);
   const v16 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v17 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v18 = many(children, path, N36, readTaxiwayTimeSliceTypeExtension, options);
+  const v18 = present(many(children, path, N36, unlessUnknownMember(readTaxiwayTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -145429,7 +145701,10 @@ function readTaxiwayTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2367, N2368], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.TaxiwayExtension | $aixm511.TaxiwayExtensionElement>(children, path, { [N2367]: readTaxiwayExtension, [N2368]: readTaxiwayExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.TaxiwayExtension | $aixm511.TaxiwayExtensionElement>(children, path, { [N2367]: readTaxiwayExtension, [N2368]: readTaxiwayExtensionElement }, options, true), children, path, [N2367, N2368], [N2367, N2368], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractTaxiwayExtension: v1,
@@ -146811,7 +147086,7 @@ function readTerminalArrivalAreaTimeSlice(
   const v23 = many(children, path, N1877, nillable(readTerminalArrivalAreaSectorPropertyType), options);
   const v24 = one(children, path, N2395, nillable(readInstrumentApproachProcedurePropertyType), options);
   const v25 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v26 = many(children, path, N36, readTerminalArrivalAreaTimeSliceTypeExtension, options);
+  const v26 = present(many(children, path, N36, unlessUnknownMember(readTerminalArrivalAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -146995,7 +147270,7 @@ function readTerminalArrivalAreaTimeSliceType(
   const v23 = many(children, path, N1877, nillable(readTerminalArrivalAreaSectorPropertyType), options);
   const v24 = one(children, path, N2395, nillable(readInstrumentApproachProcedurePropertyType), options);
   const v25 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v26 = many(children, path, N36, readTerminalArrivalAreaTimeSliceTypeExtension, options);
+  const v26 = present(many(children, path, N36, unlessUnknownMember(readTerminalArrivalAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -147125,7 +147400,10 @@ function readTerminalArrivalAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2396, N2397], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.TerminalArrivalAreaExtension | $aixm511.TerminalArrivalAreaExtensionElement>(children, path, { [N2396]: readTerminalArrivalAreaExtension, [N2397]: readTerminalArrivalAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.TerminalArrivalAreaExtension | $aixm511.TerminalArrivalAreaExtensionElement>(children, path, { [N2396]: readTerminalArrivalAreaExtension, [N2397]: readTerminalArrivalAreaExtensionElement }, options, true), children, path, [N2396, N2397], [N2396, N2397], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractTerminalArrivalAreaExtension: v1,
@@ -153945,7 +154223,7 @@ function readTouchDownLiftOffTimeSlice(
   const v18 = many(children, path, N156, nillable(readTouchDownLiftOffContaminationPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v20 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v21 = many(children, path, N36, readTouchDownLiftOffTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readTouchDownLiftOffTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -154106,7 +154384,7 @@ function readTouchDownLiftOffTimeSliceType(
   const v18 = many(children, path, N156, nillable(readTouchDownLiftOffContaminationPropertyType), options);
   const v19 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v20 = many(children, path, N75, nillable(readManoeuvringAreaAvailabilityPropertyType), options);
-  const v21 = many(children, path, N36, readTouchDownLiftOffTimeSliceTypeExtension, options);
+  const v21 = present(many(children, path, N36, unlessUnknownMember(readTouchDownLiftOffTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -154218,7 +154496,10 @@ function readTouchDownLiftOffTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2469, N2470], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.TouchDownLiftOffExtension | $aixm511.TouchDownLiftOffExtensionElement>(children, path, { [N2469]: readTouchDownLiftOffExtension, [N2470]: readTouchDownLiftOffExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.TouchDownLiftOffExtension | $aixm511.TouchDownLiftOffExtensionElement>(children, path, { [N2469]: readTouchDownLiftOffExtension, [N2470]: readTouchDownLiftOffExtensionElement }, options, true), children, path, [N2469, N2470], [N2469, N2470], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractTouchDownLiftOffExtension: v1,
@@ -154746,7 +155027,7 @@ function readTransformation(
   const v11 = required(one(children, path, N1010, readCRSPropertyType, options, true), path + "/sourceCRS");
   const v12 = required(one(children, path, N1011, readCRSPropertyType, options, true), path + "/targetCRS");
   const v13 = required(oneOf<$aixm511.Method | $aixm511.UsesMethod>(children, path, { [N1029]: readMethod, [N1030]: readUsesMethod }, options, true), path);
-  const v14 = choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue>(children, path, { [N1031]: readParameterValue, [N1032]: readUsesValue, [N1033]: readIncludesValue }, options);
+  const v14 = present(choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue | undefined>(children, path, { [N1031]: unlessUnknownMember(readParameterValue), [N1032]: unlessUnknownMember(readUsesValue), [N1033]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -154929,7 +155210,7 @@ function readTransformationType(
   const v11 = required(one(children, path, N1010, readCRSPropertyType, options, true), path + "/sourceCRS");
   const v12 = required(one(children, path, N1011, readCRSPropertyType, options, true), path + "/targetCRS");
   const v13 = required(oneOf<$aixm511.Method | $aixm511.UsesMethod>(children, path, { [N1029]: readMethod, [N1030]: readUsesMethod }, options, true), path);
-  const v14 = choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue>(children, path, { [N1031]: readParameterValue, [N1032]: readUsesValue, [N1033]: readIncludesValue }, options);
+  const v14 = present(choice<$aixm511.ParameterValue | $aixm511.UsesValue | $aixm511.IncludesValue | undefined>(children, path, { [N1031]: unlessUnknownMember(readParameterValue), [N1032]: unlessUnknownMember(readUsesValue), [N1033]: unlessUnknownMember(readIncludesValue) }, options));
   return defined({
     id: v0,
     metaDataProperty: filled(v1),
@@ -155027,7 +155308,10 @@ function readTriangle(
     reportUnread(element, children, path, scope, [N2028], ["interpolation"], false, options);
   }
   const v0 = attribute(element, "interpolation", path, orAbsent(scalarEnum(["none","planar","spherical","elliptical","conic","tin","parametricCurve","polynomialSpline","rationalSpline","triangulatedSpline"])), options);
-  const v1 = required(one(children, path, N2028, readAbstractRingPropertyType, options, true), path + "/exterior");
+  const v1 = required(one(children, path, N2028, orUnknownMember(readAbstractRingPropertyType), options, true), path + "/exterior");
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     interpolation: v0,
     exterior: v1,
@@ -155055,7 +155339,7 @@ function readTrianglePatches(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N2008, N2009, N2010, N2011, N2012, N2013], [], false, options);
   }
-  const v0 = choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere>(children, path, { [N2008]: readPolygonPatch, [N2009]: readTriangle, [N2010]: readRectangle, [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options);
+  const v0 = present(choice<$aixm511.PolygonPatch | $aixm511.Triangle | $aixm511.Rectangle | $aixm511.Cone | $aixm511.Cylinder | $aixm511.Sphere | undefined>(children, path, { [N2008]: readPolygonPatch, [N2009]: unlessUnknownMember(readTriangle), [N2010]: unlessUnknownMember(readRectangle), [N2011]: readCone, [N2012]: readCylinder, [N2013]: readSphere }, options));
   return defined({
     AbstractSurfacePatch: filled(v0),
     kind: "trianglePatches",
@@ -156086,7 +156370,7 @@ function readUnitTimeSlice(
   const v16 = many(children, path, N2476, nillable(readUnitDependencyPropertyType), options);
   const v17 = many(children, path, N75, nillable(readUnitAvailabilityPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readUnitTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readUnitTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -156239,7 +156523,7 @@ function readUnitTimeSliceType(
   const v16 = many(children, path, N2476, nillable(readUnitDependencyPropertyType), options);
   const v17 = many(children, path, N75, nillable(readUnitAvailabilityPropertyType), options);
   const v18 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v19 = many(children, path, N36, readUnitTimeSliceTypeExtension, options);
+  const v19 = present(many(children, path, N36, unlessUnknownMember(readUnitTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -156345,7 +156629,10 @@ function readUnitTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2477, N2478], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.UnitExtension | $aixm511.UnitExtensionElement>(children, path, { [N2477]: readUnitExtension, [N2478]: readUnitExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.UnitExtension | $aixm511.UnitExtensionElement>(children, path, { [N2477]: readUnitExtension, [N2478]: readUnitExtensionElement }, options, true), children, path, [N2477, N2478], [N2477, N2478], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractUnitExtension: v1,
@@ -156663,9 +156950,9 @@ function readUnplannedHoldingTimeSlice(
   const v8 = one(children, path, N2480, nillable(readValDistanceVerticalType), options);
   const v9 = one(children, path, N356, nillable(readCodeVerticalReferenceType), options);
   const v10 = one(children, path, N2481, nillable(readCodeYesNoType), options);
-  const v11 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v11 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readUnplannedHoldingTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readUnplannedHoldingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -156780,9 +157067,9 @@ function readUnplannedHoldingTimeSliceType(
   const v8 = one(children, path, N2480, nillable(readValDistanceVerticalType), options);
   const v9 = one(children, path, N356, nillable(readCodeVerticalReferenceType), options);
   const v10 = one(children, path, N2481, nillable(readCodeYesNoType), options);
-  const v11 = one(children, path, N1471, nillable(readSegmentPointPropertyType), options);
+  const v11 = one(children, path, N1471, nillable(unlessUnknownMember(readSegmentPointPropertyType)), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readUnplannedHoldingTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readUnplannedHoldingTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -156858,7 +157145,10 @@ function readUnplannedHoldingTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2482, N2483], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.UnplannedHoldingExtension | $aixm511.UnplannedHoldingExtensionElement>(children, path, { [N2482]: readUnplannedHoldingExtension, [N2483]: readUnplannedHoldingExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.UnplannedHoldingExtension | $aixm511.UnplannedHoldingExtensionElement>(children, path, { [N2482]: readUnplannedHoldingExtension, [N2483]: readUnplannedHoldingExtensionElement }, options, true), children, path, [N2482, N2483], [N2482, N2483], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractUnplannedHoldingExtension: v1,
@@ -158799,7 +159089,10 @@ function readUsesValue(
   if (options.onReport !== undefined) {
     reportUnread(element, children, path, scope, [N517, N518], [], false, options);
   }
-  const v0 = required(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), path);
+  const v0 = openMember(oneOf<$aixm511.ParameterValueElement | $aixm511.ParameterValueGroup>(children, path, { [N517]: readParameterValueElement, [N518]: readParameterValueGroup }, options, true), children, path, [N517, N518], [N517, N518], options);
+  if (v0 instanceof UnknownMemberError) {
+    throw v0;
+  }
   return {
     AbstractGeneralParameterValue: v0,
     kind: "usesValue",
@@ -163498,7 +163791,7 @@ function readVerticalStructureTimeSlice(
   const v25 = many(children, path, N2514, nillable(readServicePropertyType), options);
   const v26 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v27 = many(children, path, N2515, nillable(readVerticalStructureLightingStatusPropertyType), options);
-  const v28 = many(children, path, N36, readVerticalStructureTimeSliceTypeExtension, options);
+  const v28 = present(many(children, path, N36, unlessUnknownMember(readVerticalStructureTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -163708,7 +164001,7 @@ function readVerticalStructureTimeSliceType(
   const v25 = many(children, path, N2514, nillable(readServicePropertyType), options);
   const v26 = many(children, path, N35, nillable(readNotePropertyType), options);
   const v27 = many(children, path, N2515, nillable(readVerticalStructureLightingStatusPropertyType), options);
-  const v28 = many(children, path, N36, readVerticalStructureTimeSliceTypeExtension, options);
+  const v28 = present(many(children, path, N36, unlessUnknownMember(readVerticalStructureTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -163862,7 +164155,10 @@ function readVerticalStructureTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2516, N2517], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.VerticalStructureExtension | $aixm511.VerticalStructureExtensionElement>(children, path, { [N2516]: readVerticalStructureExtension, [N2517]: readVerticalStructureExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.VerticalStructureExtension | $aixm511.VerticalStructureExtensionElement>(children, path, { [N2516]: readVerticalStructureExtension, [N2517]: readVerticalStructureExtensionElement }, options, true), children, path, [N2516, N2517], [N2516, N2517], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractVerticalStructureExtension: v1,
@@ -165221,7 +165517,7 @@ function readWorkAreaTimeSlice(
   const v10 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v11 = many(children, path, N267, nillable(readWorkareaActivityPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readWorkAreaTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readWorkAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -165340,7 +165636,7 @@ function readWorkAreaTimeSliceType(
   const v10 = one(children, path, N32, nillable(readElevatedSurfacePropertyType), options);
   const v11 = many(children, path, N267, nillable(readWorkareaActivityPropertyType), options);
   const v12 = many(children, path, N35, nillable(readNotePropertyType), options);
-  const v13 = many(children, path, N36, readWorkAreaTimeSliceTypeExtension, options);
+  const v13 = present(many(children, path, N36, unlessUnknownMember(readWorkAreaTimeSliceTypeExtension), options));
   return defined({
     id: v0,
     validTime: v1,
@@ -165418,7 +165714,10 @@ function readWorkAreaTimeSliceTypeExtension(
     reportUnread(element, children, path, scope, [N2530, N2531], ["owns"], false, options);
   }
   const v0 = attribute(element, "owns", path, orAbsent(scalarBoolean), options);
-  const v1 = required(oneOf<$aixm511.WorkAreaExtension | $aixm511.WorkAreaExtensionElement>(children, path, { [N2530]: readWorkAreaExtension, [N2531]: readWorkAreaExtensionElement }, options, true), path);
+  const v1 = openMember(oneOf<$aixm511.WorkAreaExtension | $aixm511.WorkAreaExtensionElement>(children, path, { [N2530]: readWorkAreaExtension, [N2531]: readWorkAreaExtensionElement }, options, true), children, path, [N2530, N2531], [N2530, N2531], options);
+  if (v1 instanceof UnknownMemberError) {
+    throw v1;
+  }
   return defined({
     owns: v0,
     AbstractWorkAreaExtension: v1,
