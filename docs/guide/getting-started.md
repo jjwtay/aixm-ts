@@ -42,6 +42,24 @@ const geojson = toGeoJson(document.message);
 
 See [`@aixm-ts/geojson`](/packages/geojson) for what the features have.
 
+To draw them on a map as aeronautical charts do:
+
+```ts
+import { chartRoles, chartStyle, chartSymbol } from "@aixm-ts/symbols";
+
+const roles = chartRoles(geojson.features.map(({ properties }) => properties));
+for (const { geometry, properties } of geojson.features) {
+  const role = roles.get(properties["@identifier"]?.toLowerCase() ?? "") ?? {};
+  if (geometry?.type !== "Point") {
+    console.log(chartStyle(properties)?.label);
+  } else if (!role.isEquipment) {
+    console.log(chartSymbol(properties, { role })?.svg);
+  }
+}
+```
+
+See [`@aixm-ts/symbols`](/packages/symbols).
+
 To find the time slices that are valid at a moment, and to follow the links between
 features, see [time slices and links](/packages/parser#time-slices-and-links).
 

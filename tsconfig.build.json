@@ -12,6 +12,9 @@
     },
     {
       "path": "packages/geojson/tsconfig.build.json"
+    },
+    {
+      "path": "packages/symbols/tsconfig.build.json"
     }
   ]
 }

@@ -36,6 +36,7 @@ describe("the packages", () => {
       "@aixm-ts/aixm52",
       "@aixm-ts/geojson",
       "@aixm-ts/parser",
+      "@aixm-ts/symbols",
     ]);
   });
 

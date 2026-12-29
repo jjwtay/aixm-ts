@@ -4,7 +4,7 @@
 </h1>
 
 Typed AIXM for TypeScript: types generated from the AIXM schemas, a parser and
-builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
+builder, GeoJSON, and chart symbols. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
 [kml-ts](https://github.com/jjwtay/kml-ts) and
 [gpx-ts](https://github.com/jjwtay/gpx-ts).
 
@@ -19,6 +19,7 @@ Early work: the API can still change before version 1.0.
 | -------------------------------------- | ---------------------------------------------------------------------------- |
 | [`@aixm-ts/parser`](packages/parser)   | Parses AIXM 5.2, 5.1.1 and 5.1 into typed objects, and builds 5.2 and 5.1.1. |
 | [`@aixm-ts/geojson`](packages/geojson) | Converts AIXM to GeoJSON.                                                    |
+| [`@aixm-ts/symbols`](packages/symbols) | Draws AIXM features with the symbols of aeronautical charts.                 |
 | [`@aixm-ts/aixm511`](packages/aixm511) | Types for AIXM 5.1.1 and its Event extension.                                |
 | [`@aixm-ts/aixm52`](packages/aixm52)   | Types for AIXM 5.2.                                                          |
 
@@ -58,10 +59,13 @@ import { toGeoJson } from "@aixm-ts/geojson";
 const geojson = toGeoJson(document.message);
 ```
 
-## Plan
+To chart symbols, as SVG or as plain data for a canvas:
 
-- `@aixm-ts/symbols`: chart symbols for the features, as vector data, with a helper
-  that draws them to a canvas.
+```ts
+import { chartSymbol } from "@aixm-ts/symbols";
+
+const symbol = chartSymbol({ "@type": "Navaid", type: "VOR_DME", designator: "KAV" });
+```
 
 ## Development
 

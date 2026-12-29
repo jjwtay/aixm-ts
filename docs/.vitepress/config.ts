@@ -17,7 +17,7 @@ export default defineConfig({
   title: "aixm-ts",
   titleTemplate: ":title · aixm-ts",
   description:
-    "Typed AIXM for TypeScript: types generated from the AIXM schemas, a parser and builder, and GeoJSON.",
+    "Typed AIXM for TypeScript: types generated from the AIXM schemas, a parser and builder, GeoJSON, and chart symbols.",
   base,
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}logo.svg` }],
