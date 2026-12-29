@@ -1,9 +1,7 @@
-# aixm-ts
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-wordmark-dark.svg">
-  <img src="docs/public/logo-wordmark.svg" alt="aixm-ts logo: a runway between the legs of a letter A, shaped like a delta-wing aircraft" height="80">
-</picture>
+<h1 align="center">
+  <!-- One image with its own background: a <picture> follows the color scheme of the system, which can differ from the theme of GitHub. -->
+  <img src="docs/public/logo-banner.svg" alt="aixm-ts" height="120">
+</h1>
 
 Typed AIXM for TypeScript: types generated from the AIXM schemas, a parser and
 builder, and GeoJSON. A sibling of [gml-ts](https://github.com/jjwtay/gml-ts),
