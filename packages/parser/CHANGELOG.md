@@ -1,5 +1,16 @@
 # @aixm-ts/parser
 
+## 0.7.0
+
+### Minor Changes
+
+- d00ee7f: `parseAixmStream` reads a message in pieces while it is loading, so that a page or a worker can do something else in between. Each piece is a small document with the next members. `edgePath` has the new option `within`, which leaves out what is outside of a tile: at a large scale that takes much less time, and the edges of two tiles still meet.
+
+### Patch Changes
+
+- @aixm-ts/aixm511@0.7.0
+  - @aixm-ts/aixm52@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
