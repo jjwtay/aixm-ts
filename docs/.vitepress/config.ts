@@ -1,3 +1,4 @@
+import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitepress";
 
 import { API_PACKAGES, REPOSITORY } from "../scripts/api.ts";
@@ -25,6 +26,11 @@ export default defineConfig({
     ["meta", { name: "twitter:card", content: "summary_large_image" }],
   ],
   cleanUrls: true,
+  // The page about the symbols draws with the sources of the packages, so it needs no build.
+  vite: {
+    resolve: { conditions: ["@aixm-ts/source", ...defaultClientConditions] },
+    ssr: { resolve: { conditions: ["@aixm-ts/source", ...defaultServerConditions] } },
+  },
   lastUpdated: true,
   srcExclude: ["scripts/**", "tests/**", "README.md"],
   markdown: {

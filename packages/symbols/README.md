@@ -3,7 +3,7 @@
 Draws AIXM features with the symbols of aeronautical charts, as SVG text and as plain data for a
 canvas, for any map or page. The styles of areas are plain data. It has no dependencies.
 
-**Documentation:** [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
+**Documentation:** [all symbols](https://jjwtay.github.io/aixm-ts/guide/symbols), [getting started](https://jjwtay.github.io/aixm-ts/guide/getting-started) and the
 [API reference](https://jjwtay.github.io/aixm-ts/api/symbols).
 
 | Function      | What it gives                                                           |

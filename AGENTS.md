@@ -117,6 +117,7 @@ The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.
 - **Doc Comments on Every Export:** Every export of a package's `src/index.ts` must have a TSDoc comment. `npm run docs:api` (run by `docs:build`) fails when one has none.
 - **Document Where Helpful:** Describe options and their defaults (`@defaultValue`), parameters (`@param name - text`), return values (`@returns`), errors (`@throws`) and usage (`@example` with a fenced code block). Refer to other exports with `{@link Name}`; the site turns these into links.
 - **Package Pages Are READMEs:** `docs/packages/*.md` include each package's `README.md`, so README changes appear on the site. Guides live in `docs/guide/`; update them when behavior or examples change.
+- **The Page About the Symbols** draws them with the sources of `@aixm-ts/symbols`; `docs/guide/gallery.ts` has what it shows.
 - **Generated Pages:** Never edit `docs/api/`; it is rebuilt from the source.
 
 ## Code Quality: `oxlint` and `oxfmt`

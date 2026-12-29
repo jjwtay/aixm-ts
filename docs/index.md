@@ -13,6 +13,9 @@ hero:
       text: Introduction
       link: /guide/introduction
     - theme: alt
+      text: See the symbols
+      link: /guide/symbols
+    - theme: alt
       text: AIXM versions
       link: /guide/versions
     - theme: alt
