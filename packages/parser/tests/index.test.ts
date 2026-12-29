@@ -114,7 +114,7 @@ describe("parseAixm", () => {
       "urn:vendor",
     );
     const reports: XmlReadReport[] = [];
-    expect(() => parseAixm(xml, adapter)).toThrow(XmlDataError);
+    expect(() => parseAixm(xml, adapter, { unknownMembers: "error" })).toThrow(XmlDataError);
     parseAixm(xml, adapter, { errors: "report", onReport: (report) => reports.push(report) });
     expect(reports).not.toEqual([]);
   });

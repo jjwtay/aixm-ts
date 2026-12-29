@@ -1,9 +1,9 @@
 import { type XmlAdapter, XmlDataError, type XmlReadOptions } from "@xmlez/adapter";
 
-import { parseAIXMBasicMessage } from "../generated/aixm511.xml.js";
-import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "../generated/aixm52.xml.js";
 import type { AixmDocument } from "../types.js";
 import { aixm51Namespaces } from "./aixm51-namespaces.js";
+import { parseAIXMBasicMessage } from "./parse-message511.js";
+import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "./parse-message52.js";
 import { rootName, versionOf } from "./version.js";
 
 /** The aliases of the caller with those of AIXM 5.1. Aliases are not chained, so one to 5.1 goes on to 5.1.1. */
@@ -17,13 +17,19 @@ function withAixm51(aliases: XmlReadOptions["namespaceAliases"] = {}): Record<st
  * is read into its own types. AIXM 5.1.1 and 5.1 are both read into those of
  * 5.1.1, which has all of 5.1.
  *
+ * Extensions that the types do not know, and numbers, booleans and codes that are empty,
+ * are left out, unless `options` say otherwise. **They are lost when the message is
+ * written again**, and only `onReport` tells of them.
+ *
  * When the version is known beforehand, `parseAIXMBasicMessage` of
  * `@aixm-ts/parser/aixm511` or `/aixm52` reads it without the code for the other.
  *
  * @param xml - The document.
  * @param adapter - Parses the XML, such as `fastXmlParserAdapter` from `@xmlez/adapter-fast-xml-parser`.
  * @param options - How a document that differs from the schema is read: the
- * `XmlReadOptions` of `@xmlez/adapter`. Use `onReport` to find out what is left out.
+ * `XmlReadOptions` of `@xmlez/adapter`. Here `unknownMembers` is `"leaveOut"` and
+ * `emptyScalars` is `"absent"` by default. Give `"error"` for both to reject such a
+ * document. Use `onReport` to find out what is left out.
  * @returns The message, with the version of its types.
  * @throws `XmlDataError` from `@xmlez/adapter` when the document is not a message
  * of these versions or does not fit the types, and what the adapter throws when

@@ -176,9 +176,41 @@ find out. In particular:
   `nilReason` that says why it has no value, such as `unknown` or `inapplicable`. AIXM
   uses it a lot. What is built from the result does not have it. Other attributes of
   such an element are lost too, such as an `xlink:href` or an `xsi:type`.
-- **What the schema does not have:** it is left out, except for extensions.
+- **What the schema does not have:** it is left out, [extensions](#extensions) included.
+- **Empty values:** a number, boolean or code without a value, such as
+  `<aixm:horizontalAccuracy/>`, is read as if it were not there.
 
 The `xsi:schemaLocation` of a document is left out without a report.
+
+### What is left out by default
+
+`parseAixm`, and `parseAIXMBasicMessage` of both versions, read a file although it has an
+unknown extension or an empty value. **Both are lost when the document is written again**,
+and without `onReport` nothing tells you. To reject such files:
+
+```ts
+const document = parseAixm(xml, fastXmlParserAdapter, {
+  unknownMembers: "error",
+  emptyScalars: "error",
+});
+```
+
+The other parse functions of the entry points for one version, those for single elements,
+are strict. Give them `unknownMembers: "leaveOut"` and `emptyScalars: "absent"` to read the
+same way.
+
+Whatever else is not valid, such as a misspelled extension, an empty required value or a
+number with letters in it, still rejects the file. To leave out that too:
+
+```ts
+const document = parseAixm(xml, fastXmlParserAdapter, {
+  errors: "report",
+  onReport: ({ path, message }) => console.warn(path, message),
+});
+```
+
+This can leave out a whole feature because of one value, so look at the reports.
+`errors: "ignore"` reads the same without making them.
 
 ## Extensions
 
@@ -197,14 +229,7 @@ if (feature?.kind === "event51:Event") {
 ```
 
 **Any other extension of a time slice**, such as GNSS or that of a country or a vendor, is
-an error by default. To leave out only the extension and read the rest:
-
-```ts
-const document = parseAixm(xml, fastXmlParserAdapter, {
-  errors: "report",
-  onReport: ({ path, message }) => console.warn(path, message),
-});
-```
-
-This also leaves out whatever else is not valid, so look at the reports. `errors: "ignore"`
-reads the same without making them.
+left out, and the rest of the file is read. `onReport` tells which. AIXM 5.2 has an empty
+object in its place in `extension`. What is left out **is lost when the document is written
+again**. To reject such a file of AIXM 5.1.1 or 5.1 instead, see
+[what is left out by default](#what-is-left-out-by-default).
