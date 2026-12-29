@@ -38,6 +38,11 @@ const OLD = "../packages/parser/tests/fixtures/donlon-5.1/Donlon_excerpt.xml";
 const old = readFileSync(new URL(OLD, import.meta.url), "utf8");
 assert.equal(parser.detectAixmVersion(old, adapter), "5.1");
 const { hasMember } = parser.parseAixm(old, adapter).message;
+const inPieces = [];
+for await (const piece of parser.parseAixmStream([old], adapter, { pieceLength: 1 })) {
+  inPieces.push(...piece.message.hasMember);
+}
+assert.deepEqual(inPieces, hasMember);
 const feature = hasMember.at(-1).AbstractAIXMFeature;
 assert.deepEqual(parser.indexFeatures({ hasMember }).find(feature.identifier.value), [feature]);
 assert.ok(parser.timeSlicesAt(feature, new Date()).baseline);

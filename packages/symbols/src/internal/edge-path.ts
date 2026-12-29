@@ -2,6 +2,14 @@ import type { ChartEdge, EdgePathOptions } from "../types.js";
 import { rounded } from "./drawing.js";
 
 type Position = readonly [x: number, y: number];
+type Box = NonNullable<EdgePathOptions["within"]>;
+
+const EVERYWHERE: Box = [
+  Number.NEGATIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+  Number.POSITIVE_INFINITY,
+  Number.POSITIVE_INFINITY,
+];
 
 /** A straight part of the edge. */
 interface Part {
@@ -11,6 +19,23 @@ interface Part {
   readonly length: number;
   /** How long the edge is up to here. */
   readonly start: number;
+}
+
+/** From where to where along a part it is in `box`, or nearer to it than `reach`. */
+function lengthsNear({ from, along, length }: Part, box: Box, reach: number) {
+  let [first, last] = [0, length];
+  for (const axis of [0, 1] as const) {
+    const low = box[axis] - reach - from[axis];
+    const high = box[axis === 0 ? 2 : 3] + reach - from[axis];
+    const step = along[axis];
+    if (step !== 0) {
+      first = Math.max(first, Math.min(low / step, high / step));
+      last = Math.min(last, Math.max(low / step, high / step));
+    } else if (low > 0 || high < 0) {
+      return undefined;
+    }
+  }
+  return first <= last ? { first, last } : undefined;
 }
 
 /** Walks along an edge: to a length along it, and then into the area. */
@@ -98,7 +123,7 @@ function repeated(edge: Edge, kind: ChartEdge, length: number, width: number, sp
  * @param positions - The ring of the area in pixels, with its first position again at the end. It can go
  * around either way.
  * @param edge - What to draw.
- * @param options - How far it reaches into the area, and how close it is.
+ * @param options - How far it reaches into the area, how close it is, and which part is needed.
  * @returns The data of an SVG path, which `Path2D` takes too. It is empty for `line`. In a sharp corner
  * it can reach out of the area, so clip it to the area when that matters.
  * @throws A `RangeError` when `spacing` is not a positive number.
@@ -118,7 +143,12 @@ function repeated(edge: Edge, kind: ChartEdge, length: number, width: number, sp
 export function edgePath(
   positions: readonly (readonly [x: number, y: number])[],
   edge: ChartEdge,
-  { width = 6, spacing = edge === "ticks" ? 24 : 6, isHole = false }: EdgePathOptions = {},
+  {
+    width = 6,
+    spacing = edge === "ticks" ? 24 : 6,
+    isHole = false,
+    within = EVERYWHERE,
+  }: EdgePathOptions = {},
 ): string {
   if (!(spacing > 0)) {
     throw new RangeError(`spacing has to be a positive number, got ${spacing}`);
@@ -126,6 +156,7 @@ export function edgePath(
   const line = new Edge(edge === "line" ? [] : positions, isHole);
   if (edge === "band") {
     return line.parts
+      .filter((part) => lengthsNear(part, within, 2 * width) !== undefined)
       .map((part) =>
         [
           `M${written(line.into(part, 0, 0))}`,
@@ -137,7 +168,19 @@ export function edgePath(
       .join("");
   }
   const count = Math.floor(line.length / spacing);
-  return Array.from({ length: count }, (_, index) =>
-    repeated(line, edge, (index + 0.5) * spacing, width, spacing),
-  ).join("");
+  // A slanted line ends up to twice the width from where it begins, and a dot half the spacing farther.
+  const reach = 3 * width + spacing;
+  const found: string[] = [];
+  let next = 0;
+  for (const part of line.parts) {
+    const near = lengthsNear(part, within, reach);
+    if (near !== undefined) {
+      next = Math.max(next, Math.ceil((part.start + near.first) / spacing - 0.5));
+      const last = Math.min(count - 1, Math.floor((part.start + near.last) / spacing - 0.5));
+      for (; next <= last; next += 1) {
+        found.push(repeated(line, edge, (next + 0.5) * spacing, width, spacing));
+      }
+    }
+  }
+  return found.join("");
 }

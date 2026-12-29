@@ -144,6 +144,14 @@ if (style !== undefined) {
 It begins where the ring begins. So give it the whole ring, and not a part cut to a tile, or the ticks of two
 tiles do not meet.
 
+At a large scale, most of a long edge is outside of the image. `within` leaves that out, which takes much less
+time, and what is drawn still meets that of the next tile:
+
+```ts
+// The ring in the pixels of a tile with 256 of them on each side.
+edgePath(ring, style.edge, { width: style.edgeWidth, within: [0, 0, 256, 256] });
+```
+
 ## On a canvas
 
 A web worker cannot draw SVG. `marks` has the same image as plain data, for a canvas:

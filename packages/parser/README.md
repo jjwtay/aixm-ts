@@ -48,6 +48,39 @@ const document = parseAixm(xml, saxAdapter);
 [Its README](https://github.com/jjwtay/xmlez/tree/main/packages/adapter-sax#readme) lists
 where the two differ.
 
+## Reading a file in pieces
+
+`parseAixm` needs the whole file as one string and reads it in one step. For the data of a country that can
+take seconds, in which a page or a worker does nothing else. `parseAixmStream` reads it in pieces instead,
+while it is still loading:
+
+```ts
+import { parseAixmStream } from "@aixm-ts/parser";
+import { saxAdapter } from "@xmlez/adapter-sax";
+
+const response = await fetch("https://example.com/country.xml");
+for await (const { version, message } of parseAixmStream(response.body ?? [], saxAdapter)) {
+  for (const { AbstractAIXMFeature: feature } of message.hasMember) {
+    console.log(feature?.kind, feature?.identifier?.value);
+  }
+}
+```
+
+- Each piece is a small document, as `parseAixm` gives it, with the next members of the message. What is in
+  front of the members, such as `messageMetadata` and `boundedBy`, is in every piece.
+- **What belongs together can be in different pieces:** the baseline of a feature and a temporary change to it,
+  or a link and what it leads to. Put the `hasMember` of all pieces together first for these, or the result can
+  be wrong without an error:
+  - `indexFeatures` and `stateAt`
+  - `toGeoJson` of `@aixm-ts/geojson` with the option `date`, or with `#` links between geometries of different
+    members
+  - `chartRoles` of `@aixm-ts/symbols`, for which the GeoJSON properties of the features of all pieces are enough
+- `break` stops reading, and cancels the stream.
+- `pieceLength` sets how many characters of the file a piece has, 65,536 when it is not given.
+  `maxPieceLength` limits the memory that a file can take that has one very long member: 50,000,000
+  characters.
+- All options of `parseAixm` work too. An error comes with the piece that it is in, after the pieces before it.
+
 ## In the browser
 
 Use `saxAdapter` of `@xmlez/adapter-sax` in a web page or a web worker, as above.

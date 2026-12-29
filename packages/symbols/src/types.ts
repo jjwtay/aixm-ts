@@ -180,6 +180,14 @@ export interface EdgePathOptions {
    * @defaultValue false
    */
   readonly isHole?: boolean;
+  /**
+   * The part of the image that is needed, such as a tile, in the pixels of the positions. What is farther
+   * outside of it than the edge is wide is left out, or nearly so. What is drawn is the same as without
+   * it, so it meets that of the next tile. Give the whole ring all the same.
+   *
+   * @defaultValue Everything
+   */
+  readonly within?: readonly [minX: number, minY: number, maxX: number, maxY: number];
 }
 
 /** How {@link aixmIcon} draws. */
