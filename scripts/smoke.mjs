@@ -12,6 +12,7 @@ import process from "node:process";
 import * as types511 from "@aixm-ts/aixm511";
 import * as types52 from "@aixm-ts/aixm52";
 import * as geojson from "@aixm-ts/geojson";
+import * as symbols from "@aixm-ts/symbols";
 import * as parser from "@aixm-ts/parser";
 import { buildAIXMBasicMessage, parseAIXMBasicMessage } from "@aixm-ts/parser/aixm511";
 import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "@aixm-ts/parser/aixm52";
@@ -60,5 +61,11 @@ assert.equal(stateAt, parser.stateAt);
 const state = geojson.toGeoJson(parseAIXMBasicMessage(airport, adapter), { date: new Date() });
 assert.ok(state.features.every(({ properties }) => properties.interpretation === "SNAPSHOT"));
 assert.ok(state.features.length > 0);
+
+const { properties } = features.find(({ geometry }) => geometry?.type === "Point");
+assert.match(symbols.chartSymbol(properties).svg, /^<svg /);
+assert.ok(symbols.aixmIcon(properties).marks.length > 0);
+assert.equal(symbols.chartStyle({ "@type": "Airspace", type: "P" }).edge, "hatched");
+assert.equal(symbols.chartRoles([]).size, 0);
 
 console.log(`The built packages work in Node.js ${process.version}.`);

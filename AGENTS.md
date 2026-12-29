@@ -7,6 +7,7 @@ This repository houses the `@aixm-ts` packages: TypeScript types generated from 
 - **`@aixm-ts/aixm511`** (`packages/aixm511`): types for AIXM 5.1.1 with its Event extension. Types only.
 - **`@aixm-ts/aixm52`** (`packages/aixm52`): types for AIXM 5.2, for which no Event extension is published. Types only.
 - **`@aixm-ts/parser`** (`packages/parser`): parses and builds AIXM. The main entry point finds out the version, and each version has an entry point of its own.
+- **`@aixm-ts/symbols`** (`packages/symbols`): draws features with the symbols of aeronautical charts, as SVG and as plain data. It has no dependencies.
 - **`@aixm-ts/geojson`** (`packages/geojson`): converts documents of `@aixm-ts/parser`, which is a peer dependency, to GeoJSON.
 
 ## Design
@@ -16,6 +17,7 @@ This repository houses the `@aixm-ts` packages: TypeScript types generated from 
 - **Same Names in Two Namespaces:** `Point`, `Curve` and `Surface` are in GML and in AIXM. Give those of AIXM the kinds `aixm:Point`, `aixm:Curve` and `aixm:Surface` with `kindNames` of `@xmlez/xsd-codegen`.
 - **Event Belongs to It:** A parser generated without the Event schema leaves out `event:Event`, and tells only `onReport`. Generate with it, and with version 1 of it, which files still use: its kinds begin with `event51:`.
 - **Never Lose Content Silently:** Keep it, or tell `onReport`.
+- **Symbols of Charts:** `chartSymbol` and `chartStyle` follow Appendix 2 of Annex 4 of ICAO, which is copyrighted: the drawings are our own and nothing of it is in the repository. `aixmIcon` has the icons of `aixm/symbols`, generated from the unmodified copies in `icons/`. The `marks` have the form of those of `@avwx-ts/symbols`, so that one function draws both.
 - **Size:** The generated parsers are megabytes of source. Keep every module free of side effects, and never import more than one version's parser into a version-specific entry point.
 
 ## Tech Stack & Tooling
@@ -34,6 +36,7 @@ This repository houses the `@aixm-ts` packages: TypeScript types generated from 
 │   ├── aixm511/              # Types: AIXM 5.1.1 with Event
 │   ├── aixm52/               # Types: AIXM 5.2
 │   ├── geojson/              # AIXM to GeoJSON
+│   ├── symbols/              # Chart symbols and icons of AIXM
 │   └── parser/               # Parser and builder for all versions
 │       ├── src/
 │       │   ├── index.ts      # Public API entry point (re-exports only)
@@ -45,6 +48,7 @@ This repository houses the `@aixm-ts` packages: TypeScript types generated from 
 │       ├── package.json
 │       └── tsconfig.json
 ├── .changeset/               # Pending release notes (changesets) and their configuration
+├── icons/                    # Unmodified copies of the icons of aixm/symbols
 ├── schemas/                  # Unmodified copies of the XML Schemas, as <host>/<path> of their URL (only those whose terms allow a copy; others are downloaded)
 ├── scripts/                  # Repository tooling: `generate.ts` and its modules, with tests
 ├── docs/                     # Documentation site (VitePress), deployed to GitHub Pages

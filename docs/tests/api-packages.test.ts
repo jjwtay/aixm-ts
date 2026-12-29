@@ -15,6 +15,7 @@ describe("API_PACKAGES", () => {
     expect(API_PACKAGES.map((entry) => entry.name)).toEqual([
       "@aixm-ts/parser",
       "@aixm-ts/geojson",
+      "@aixm-ts/symbols",
       "@aixm-ts/aixm511",
       "@aixm-ts/aixm52",
     ]);

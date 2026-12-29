@@ -1,0 +1,49 @@
+{
+  "name": "@aixm-ts/symbols",
+  "version": "0.5.1",
+  "description": "Draws the symbols of aeronautical charts for AIXM features, as SVG or as plain data for a canvas, with the icons of AIXM.",
+  "keywords": [
+    "aeronautical-charts",
+    "aixm",
+    "aviation",
+    "icao",
+    "map-symbols",
+    "svg",
+    "typescript"
+  ],
+  "homepage": "https://jjwtay.github.io/aixm-ts/packages/symbols",
+  "bugs": "https://github.com/jjwtay/aixm-ts/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/aixm-ts.git",
+    "directory": "packages/symbols"
+  },
+  "files": [
+    "dist",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@aixm-ts/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

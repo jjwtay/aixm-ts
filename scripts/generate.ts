@@ -1,6 +1,7 @@
 /**
  * Generates the types of each AIXM version from its schema, and the parser of
- * each version from those types.
+ * each version from those types. Without a name of a target it also makes the module of
+ * the icons of AIXM.
  *
  * Run `npm run generate` after changing a schema or updating `@xmlez/*`. With
  * `--check` (`npm run generate:check`) nothing is written, and the exit code is
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { downloadSchemas } from "./generate/downloaded-schemas.ts";
 import { emit } from "./generate/output.ts";
+import { generateIconsModule, ICONS_MODULE } from "./generate/icons.ts";
 import { generateParserModule } from "./generate/parser-module.ts";
 import { type GenerateTarget, selectTargets, targetFiles } from "./generate/targets.ts";
 import { generateTypesModule } from "./generate/types-module.ts";
@@ -64,8 +66,9 @@ if (targets.length === 1 && only !== undefined) {
 } else {
   // First, so that no two processes download the same schema.
   await downloadSchemas(root);
+  const iconsCurrent = await update(ICONS_MODULE, await generateIconsModule(root));
   const succeeded = await Promise.all(targets.map(runInProcess));
-  if (succeeded.includes(false)) {
+  if (succeeded.includes(false) || (check && !iconsCurrent)) {
     process.exitCode = 1;
   }
 }
