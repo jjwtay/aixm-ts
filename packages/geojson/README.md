@@ -76,6 +76,10 @@ Both messages have to be of the same version of the types. A link to a geometry,
 `#p1`, is followed in its own feature first, since two files can have the same `gml:id`. The rules are those of
 [`stateAt`](../parser#the-state-at-a-moment) of `@aixm-ts/parser`.
 
+**With `parseAixmStream`, put the `hasMember` of all pieces together first.** The baseline of a feature and a
+temporary change to it can be in different pieces. Converted piece by piece, the old state would then look like
+the current one, without a report.
+
 ## Geometries
 
 - **Arcs and circles** become lines, `arcSegments` for a whole circle. Those given by
