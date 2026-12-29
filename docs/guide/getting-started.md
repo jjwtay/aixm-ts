@@ -58,7 +58,7 @@ for (const { geometry, properties } of geojson.features) {
 }
 ```
 
-See [`@aixm-ts/symbols`](/packages/symbols).
+[Symbols](/guide/symbols) shows what they look like, and [`@aixm-ts/symbols`](/packages/symbols) has the details.
 
 To find the time slices that are valid at a moment, and to follow the links between
 features, see [time slices and links](/packages/parser#time-slices-and-links).

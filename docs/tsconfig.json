@@ -1,6 +1,12 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["scripts/**/*.ts", "tests/**/*.ts", ".vitepress/**/*.ts", ".vitepress/**/*.mts"],
+  "include": [
+    "guide/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    ".vitepress/**/*.ts",
+    ".vitepress/**/*.mts"
+  ],
   "exclude": [],
   "compilerOptions": {
     "types": ["node", "vitepress/client"]
