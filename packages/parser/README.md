@@ -102,6 +102,8 @@ for await (const { message } of parseAixmStream(createReadStream("NAV_AIXM.xml")
   one string.
 - **The features have no `identifier`,** only an `id`, and link to each other by paths to it. `indexFeatures`
   follows them. Some lead to features that are not in the file.
+- **The segments of routes have no line,** but `@aixm-ts/geojson` can
+  [make one](../geojson#segments-of-routes-without-a-line) from their ends.
 - **What is left out:** the attributes of the message, such as `validFrom`, the extensions of the FAA, and a
   few elements that AIXM 5.1 does not have, such as `typePcnPcr`. `onReport` tells of all of them.
 - **The names are those of an ordinary message,** also in the paths of errors and reports:
