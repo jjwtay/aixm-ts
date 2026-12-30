@@ -169,6 +169,7 @@ export function toGeoJson(
       const { properties, geometries } = propertiesOf(slice.shape);
       const all = {
         "@type": feature.kind,
+        "@id": feature.id,
         ...(identifier === undefined ? {} : { "@identifier": identifier }),
         ...(slice.changes.length === 0 ? {} : { "@changes": slice.changes }),
       };

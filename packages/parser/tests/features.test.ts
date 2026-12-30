@@ -7,7 +7,12 @@ import * as main from "../src/index.js";
 
 describe("the entry point features", () => {
   it("has what works with messages, the same as the main one", () => {
-    expect(Object.keys(features).toSorted()).toEqual(["indexFeatures", "stateAt", "timeSlicesAt"]);
+    expect(Object.keys(features).toSorted()).toEqual([
+      "gmlIdOf",
+      "indexFeatures",
+      "stateAt",
+      "timeSlicesAt",
+    ]);
     expect(features.stateAt).toBe(main.stateAt);
     expect(features.timeSlicesAt).toBe(main.timeSlicesAt);
     expect(features.indexFeatures).toBe(main.indexFeatures);

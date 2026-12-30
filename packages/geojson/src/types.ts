@@ -13,12 +13,17 @@ export type AixmFeature = NonNullable<AixmMessage["hasMember"][number]["Abstract
 
 /**
  * The properties of a GeoJSON feature: those of the time slice, by their names in
- * AIXM, and four that begin with `@`.
+ * AIXM, and five that begin with `@`.
  */
 export interface AixmProperties {
   /** The name of the AIXM feature, such as `"Airspace"`. */
   readonly "@type": string;
-  /** The `gml:identifier` of the AIXM feature, which is a UUID. */
+  /**
+   * The `gml:id` of the AIXM feature. Links such as `#RWY_1` lead to it, but only those in the
+   * same file: another file can have the same for something else.
+   */
+  readonly "@id"?: string;
+  /** The `gml:identifier` of the AIXM feature, which is a UUID. The files of the FAA have none. */
   readonly "@identifier"?: string;
   /**
    * Which geometry of the time slice this is, as the path to it in these properties:

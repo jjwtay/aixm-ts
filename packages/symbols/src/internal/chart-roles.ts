@@ -1,16 +1,6 @@
 import type { ChartFeature, ChartRole } from "../types.js";
+import { linked } from "./links.js";
 import { isYes, listOf, property, textOf } from "./properties.js";
-
-/** Some files have a dot in the place of a colon. */
-const BEFORE_UUID = /^urn:uuid[:.]/i;
-
-/** The identifier of the feature that a property links to. */
-function linked(value: unknown, name: string): string | undefined {
-  const href = textOf(property(value, name), "href");
-  return href !== undefined && BEFORE_UUID.test(href)
-    ? href.replace(BEFORE_UUID, "").toLowerCase()
-    : undefined;
-}
 
 function roleAt(end: unknown): ChartRole {
   const reporting = textOf(end, "reportingATC");
@@ -36,8 +26,9 @@ function both(one: ChartRole, other: ChartRole): ChartRole {
  *
  * @param features - The properties of all features of the map, as `toGeoJson` of `@aixm-ts/geojson`
  * gives them.
- * @returns The roles by the `@identifier` of the features, in lower case. A point that is compulsory
- * for one route is compulsory.
+ * @returns The roles by the `@identifier` of the features, in lower case. A feature without one, as
+ * in the files of the FAA, has `#` and its `@id` instead. A `gml:id` is of one file only, so give
+ * the features of one file at a time then. A point that is compulsory for one route is compulsory.
  *
  * @example
  * ```ts
@@ -45,19 +36,27 @@ function both(one: ChartRole, other: ChartRole): ChartRole {
  *
  * const roles = chartRoles(geojson.features.map(({ properties }) => properties));
  * for (const { properties } of geojson.features) {
- *   const role = roles.get(properties["@identifier"]?.toLowerCase() ?? "") ?? {};
+ *   const key = properties["@identifier"]?.toLowerCase() ?? `#${properties["@id"]}`;
+ *   const role = roles.get(key) ?? {};
  *   const symbol = role.isEquipment ? undefined : chartSymbol(properties, { role });
  * }
  * ```
  */
 export function chartRoles(features: Iterable<ChartFeature>): ReadonlyMap<string, ChartRole> {
   const roles = new Map<string, ChartRole>();
+  /** The identifiers of the features that have one, by `#` and their `gml:id`. */
+  const identifiers = new Map<string, string>();
   function add(identifier: string | undefined, role: ChartRole): void {
     if (identifier !== undefined) {
       roles.set(identifier, both(roles.get(identifier) ?? {}, role));
     }
   }
   for (const feature of features) {
+    const id = textOf(feature, "@id");
+    const identifier = textOf(feature, "@identifier");
+    if (id !== undefined && identifier !== undefined) {
+      identifiers.set(`#${id}`, identifier.toLowerCase());
+    }
     if (feature["@type"] === "RouteSegment") {
       for (const end of [property(feature, "start"), property(feature, "end")]) {
         const role = roleAt(end);
@@ -68,6 +67,13 @@ export function chartRoles(features: Iterable<ChartFeature>): ReadonlyMap<string
       for (const component of listOf(feature, "navaidEquipment")) {
         add(linked(component, "theNavaidEquipment"), { isEquipment: true });
       }
+    }
+  }
+  for (const [key, identifier] of identifiers) {
+    const role = roles.get(key);
+    if (role !== undefined) {
+      roles.delete(key);
+      add(identifier, role);
     }
   }
   return roles;

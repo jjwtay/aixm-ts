@@ -3,7 +3,7 @@
  * supported version, and finds features and time slices in it. Re-exports only.
  */
 export { buildAixm } from "./internal/build.js";
-export { type FeatureIndex, type FeatureLink, indexFeatures } from "./internal/links.js";
+export { type FeatureIndex, type FeatureLink, gmlIdOf, indexFeatures } from "./internal/links.js";
 export { parseAixm } from "./internal/parse.js";
 export { parseAixmStream } from "./internal/parse-stream.js";
 export { type FeatureState, type StateChange, stateAt } from "./internal/state.js";

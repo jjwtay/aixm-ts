@@ -1,6 +1,8 @@
 /** Turns the places in a piece of a message into those in the file. */
 import { type XmlContinued, XmlDataError, type XmlReadReport } from "@xmlez/adapter";
 
+import { ordinaryName } from "./faa-message.js";
+
 /** The path to an element directly in the message. There is no index when the piece has one with its name. */
 const DIRECT = /^(?<start>\/[^/]+\/(?<name>[^/@[]+))(?:\[(?<index>\d+)\])?(?=\/|$)/;
 
@@ -23,6 +25,7 @@ export class MemberPlaces {
   /** How many elements with the name were in the pieces before, and are not in this one. */
   #countBefore(name: string): number {
     return [...this.#before]
+      .map(([full, count]) => [ordinaryName(full), count] as const)
       .filter(([full]) => full.slice(full.indexOf("}") + 1) === name)
       .reduce((sum, [, count]) => sum + count, 0);
   }

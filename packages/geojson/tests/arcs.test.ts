@@ -134,14 +134,17 @@ describe("an arc by its centre", () => {
 });
 
 describe("links between geometries", () => {
-  it("finds a curve of the message", () => {
+  it.each([
+    ["its id", "#b"],
+    ["a path", "#/m:AIXMBasicMessage/m:hasMember/aixm:GeoBorder//aixm:Curve%5B@gml:id ='b'%5D"],
+  ])("finds a curve of the message by %s", (_, href) => {
     const border = featureXml(
       "GeoBorder",
       `<aixm:border><aixm:Curve gml:id="b" srsName="${URN_4326}"><gml:segments><gml:GeodesicString>
        <gml:posList>50 10 50 11 51 11 50 10</gml:posList></gml:GeodesicString></gml:segments></aixm:Curve></aixm:border>`,
       "g",
     );
-    const airspace = airspaceXml(surfaceXml('<gml:curveMember xlink:href="#b"/>'));
+    const airspace = airspaceXml(surfaceXml(`<gml:curveMember xlink:href="${href}"/>`));
     expect(ringOf(messageOf(airspace, border))).toEqual([
       [10, 50],
       [11, 50],

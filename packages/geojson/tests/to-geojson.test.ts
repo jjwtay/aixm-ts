@@ -57,6 +57,12 @@ describe("toGeoJson", () => {
     );
   });
 
+  it("gives the gml:id of the feature, which links in the same file lead to", () => {
+    const { features } = toGeoJson(messageOf(featureXml("Route", "", "ROUTE_1")));
+    expect(features[0]?.properties).toMatchObject({ "@id": "ROUTE_1", id: "ROUTE_1-1" });
+    expectTypeOf<AixmProperties["@id"]>().toEqualTypeOf<string | undefined>();
+  });
+
   it("gives a time slice without a geometry as a feature without one", () => {
     const { features } = toGeoJson(
       messageOf(featureXml("Route", "<aixm:designatorNumber>7</aixm:designatorNumber>")),

@@ -42,7 +42,8 @@ import { chartRoles, chartStyle, chartSymbol } from "@aixm-ts/symbols";
 
 const roles = chartRoles(geojson.features.map(({ properties }) => properties));
 for (const { geometry, properties } of geojson.features) {
-  const role = roles.get(properties["@identifier"]?.toLowerCase() ?? "") ?? {};
+  const key = properties["@identifier"]?.toLowerCase() ?? `#${properties["@id"]}`;
+  const role = roles.get(key) ?? {};
   if (geometry?.type !== "Point") {
     console.log(chartStyle(properties)?.label);
   } else if (!role.isEquipment) {
@@ -53,6 +54,8 @@ for (const { geometry, properties } of geojson.features) {
 
 - **`role`** says what a point is for the routes over it. In AIXM the segments of routes say that, and not
   the point. So give `chartRoles` all features, and not only those in view.
+- **The key** is the `@identifier` in lower case. Features without one, as in the files of the FAA, have `#` and
+  their `@id`, which is of one file only: give `chartRoles` the features of one file at a time then.
 - **`isEquipment`** is for the `VOR` and the `DME` of a `Navaid`, which has the symbol for both. Leave them
   out, or they are drawn over it.
 
