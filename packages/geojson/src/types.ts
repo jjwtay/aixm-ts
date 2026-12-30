@@ -13,7 +13,7 @@ export type AixmFeature = NonNullable<AixmMessage["hasMember"][number]["Abstract
 
 /**
  * The properties of a GeoJSON feature: those of the time slice, by their names in
- * AIXM, and five that begin with `@`.
+ * AIXM, and six that begin with `@`.
  */
 export interface AixmProperties {
   /** The name of the AIXM feature, such as `"Airspace"`. */
@@ -31,6 +31,11 @@ export interface AixmProperties {
    * There is none for a time slice without a geometry.
    */
   readonly "@geometry"?: string;
+  /**
+   * With the option `segmentLines`: the properties that the geometry was made of, `["start", "end"]`.
+   * There is none for a geometry that is in the message.
+   */
+  readonly "@madeFrom"?: readonly string[];
   /**
    * With the option `date`: the names of the properties that are temporary then, such as
    * `["availability"]`. There is none when nothing is temporary.
@@ -93,6 +98,20 @@ export interface ToGeoJsonOptions {
    * @defaultValue `64`
    */
   readonly arcSegments?: number;
+  /**
+   * Gives a `RouteSegment` without a `curveExtent` a line from its start to its end, when the
+   * message has both positions. The files of the FAA have no lines for their routes. The line is
+   * straight in degrees and not in the message, so `"@madeFrom"` in the properties tells it. An
+   * end without a position is reported.
+   *
+   * Without `date`, a point with several time slices is where the last of them says that is not
+   * temporary.
+   *
+   * With `parseAixmStream` the ends can be in other pieces: see {@link segmentLine}.
+   *
+   * @defaultValue `false`: such a segment has no geometry.
+   */
+  readonly segmentLines?: boolean;
   /**
    * What happens with a geometry that cannot be converted. `"throw"` throws a
    * {@link CoordinatesError}. `"report"` calls `onReport`, gives the feature

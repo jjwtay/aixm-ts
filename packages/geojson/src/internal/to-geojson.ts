@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import { geometryFinder } from "./links.js";
 import { type FoundGeometry, propertiesOf } from "./properties.js";
+import { SegmentEnds } from "./segment-ends.js";
 import { type Shape, stringOf } from "./shape.js";
 import { everySlice, type Member, membersOf, type Slice, stateSlice } from "./slices.js";
 import { toGml } from "./to-gml.js";
@@ -43,6 +44,9 @@ function boundsSrsName({ boundedBy }: Pick<AixmFeature, "boundedBy">): string | 
  * GeoJSON has the longitude first, in WGS 84. Coordinates with the latitude first
  * are turned around, going by the `srsName`. Arcs and circles are written as lines.
  * Links to other geometries of the message are followed.
+ *
+ * A segment of a route can have links to its two ends and no line. With the option
+ * `segmentLines` it gets one between them.
  *
  * An airspace that is made of others has no geometry for those parts, since they are
  * not computed. Its `operation` and `contributorAirspace` are in the properties.
@@ -81,6 +85,11 @@ export function toGeoJson(
   }
   const messageSrsName = boundsSrsName(message) ?? options.srsName;
   const findIn = geometryFinder(message, messageSrsName);
+  const segmentEnds = new SegmentEnds(message, {
+    date,
+    convert: (geometry, feature) => convert(geometry, feature, () => {}),
+    report: (report) => onReport?.(report),
+  });
 
   function convert(
     geometry: Shape,
@@ -173,14 +182,30 @@ export function toGeoJson(
         ...(identifier === undefined ? {} : { "@identifier": identifier }),
         ...(slice.changes.length === 0 ? {} : { "@changes": slice.changes }),
       };
-      if (geometries.length === 0) {
+      const line =
+        options.segmentLines === true && feature.kind === "RouteSegment"
+          ? segmentEnds.lineOf(slice)
+          : undefined;
+      if (geometries.length === 0 && line === undefined) {
         return [{ type: "Feature", geometry: null, properties: { ...all, ...properties } }];
       }
-      return geometries.map((found) => ({
+      const converted = geometries.map((found): Feature<Geometry | null, AixmProperties> => ({
         type: "Feature",
         geometry: geometryOf(found, slice.placeOf(/^[^.[]*/.exec(found.path)?.[0] ?? "")),
         properties: { ...all, "@geometry": found.path, ...properties },
       }));
+      if (line === undefined) {
+        return converted;
+      }
+      const madeFrom = ["start", "end"];
+      return [
+        ...converted,
+        {
+          type: "Feature",
+          geometry: line,
+          properties: { ...all, "@madeFrom": madeFrom, ...properties },
+        },
+      ];
     });
   }
 

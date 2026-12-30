@@ -95,6 +95,51 @@ the current one, without a report.
   without one is an error until you give the option `srsName`, and a system far from
   WGS 84 needs `reproject`.
 
+## Segments of routes without a line
+
+Some files, such as [those of the FAA](../parser#the-files-of-the-faa), have no `curveExtent` for the segments
+of routes, but only links to the points where they start and end. Their GeoJSON has no geometry then. The
+option `segmentLines` makes a line between the two:
+
+```ts
+const geojson = toGeoJson(message, { segmentLines: true });
+
+geojson.features[0].properties["@madeFrom"]; // ["start", "end"]
+```
+
+- **The line is not in the file,** so `@madeFrom` in the properties tells it, and there is no `@geometry`. It is
+  straight in degrees, so a long one is off its path on a map. Over the 180th meridian its longitude goes
+  beyond 180 degrees.
+- **An end without a position** gives no line, and is reported. In the airways of the FAA that is about one
+  segment in five.
+- **Which position:** with `date`, the one at that date. Without it, the last one that is not temporary.
+
+With `parseAixmStream` a segment and its ends can be in different pieces. `segmentLine` makes the line from
+positions that you kept:
+
+```ts
+import { segmentLine, toGeoJson } from "@aixm-ts/geojson";
+import { gmlIdOf, parseAixmStream } from "@aixm-ts/parser";
+
+const positions = new Map<string | undefined, readonly number[]>();
+const segments = [];
+for await (const { message } of parseAixmStream(stream, saxAdapter)) {
+  for (const feature of toGeoJson(message).features) {
+    if (feature.geometry?.type === "Point") {
+      positions.set(feature.properties["@id"], feature.geometry.coordinates);
+    } else if (feature.properties["@type"] === "RouteSegment") {
+      segments.push(feature);
+    }
+  }
+}
+for (const segment of segments) {
+  segment.geometry ??=
+    segmentLine(segment.properties, (link) => positions.get(gmlIdOf(link))) ?? null;
+}
+```
+
+This is for links to a `gml:id`. For those to a UUID, keep the positions by `@identifier`.
+
 ## What is not converted
 
 A geometry that cannot be converted throws a `CoordinatesError`. With `errors: "report"`
