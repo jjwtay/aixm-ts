@@ -8,6 +8,7 @@ import {
 
 import type { ParseAixmStreamOptions } from "../stream-types.js";
 import type { AixmDocument } from "../types.js";
+import { ordinaryName } from "./faa-message.js";
 import { MemberPlaces } from "./member-places.js";
 import { parseAixm } from "./parse.js";
 
@@ -104,7 +105,9 @@ export async function* parseAixmStream(
         return "enter";
       }
       // In another document everything is a part, so that the first piece shows what it is.
-      const isBeside = root.name.endsWith("}AIXMBasicMessage") && !name.endsWith("}hasMember");
+      const isBeside =
+        ordinaryName(root.name).endsWith("}AIXMBasicMessage") &&
+        !ordinaryName(name).endsWith("}hasMember");
       return isBeside ? "keep" : "part";
     },
     batchSize: checked("pieceLength", pieceLength),

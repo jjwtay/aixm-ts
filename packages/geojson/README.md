@@ -32,6 +32,7 @@ a geometry gives a feature whose `geometry` is `null`.
 geojson.features[0].properties;
 // {
 //   "@type": "AirportHeliport",
+//   "@id": "uuid.dd062d88-3e64-4a5d-bebd-89476db9ebea",
 //   "@identifier": "dd062d88-3e64-4a5d-bebd-89476db9ebea",
 //   "@geometry": "ARP",
 //   interpretation: "BASELINE",
@@ -49,7 +50,9 @@ geojson.features[0].properties;
   `value`, and one with `xsi:nil` is `null`.
 - **Time slices are not merged** without the option `date`. A digital NOTAM can have the
   `BASELINE` and the `TEMPDELTA` of one feature: compare `interpretation` and `validTime`.
-- **There is no `id`,** since several features can come from one AIXM feature.
+- **`@id`** is the `gml:id` of the AIXM feature, and `@identifier` its UUID, which
+  [the files of the FAA](../parser#the-files-of-the-faa) do not have. Another file can have the same `@id`
+  for something else. The GeoJSON feature itself has no `id`, since several can come from one AIXM feature.
 
 ## The state at a date
 

@@ -7,6 +7,7 @@ import {
 } from "@xmlez/adapter";
 
 import type { AixmVersion } from "../types.js";
+import { ordinaryName } from "./faa-message.js";
 
 type Aliases = NonNullable<XmlReadOptions["namespaceAliases"]>;
 
@@ -29,17 +30,17 @@ export function rootName([root]: XmlDocument, aliases: Aliases = {}): string {
 
 /** The version of the message whose root element has the name `root`. */
 export function versionOf(root: string): AixmVersion | undefined {
-  return VERSIONS.get(root);
+  return VERSIONS.get(ordinaryName(root));
 }
 
 /**
  * Tells which version of AIXM a message is, by the namespace of its root element,
- * without reading its features.
+ * without reading its features. A `<faa:SubscriberFile>` of the FAA is AIXM 5.1.
  *
  * @param xml - The document.
  * @param adapter - Parses the XML, such as `fastXmlParserAdapter` from `@xmlez/adapter-fast-xml-parser`.
- * @returns The version, or `undefined` when the document is not an
- * `<AIXMBasicMessage>` of a version that {@link parseAixm} reads.
+ * @returns The version, or `undefined` when the document is not a message of a version
+ * that {@link parseAixm} reads.
  * @throws What the adapter throws when `xml` is not well-formed.
  */
 export function detectAixmVersion(xml: string, adapter: XmlAdapter): AixmVersion | undefined {

@@ -27,8 +27,8 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 const again = buildAixm(document, fastXmlParserAdapter);
 ```
 
-`parseAixm` reads an `<AIXMBasicMessage>` of AIXM 5.2, 5.1.1 or 5.1, and rejects anything
-else. `document.version` is the version of the types: `"5.2"`, or `"5.1.1"` for both of the
+`parseAixm` reads an `<AIXMBasicMessage>` of AIXM 5.2, 5.1.1 or 5.1, and
+[the files of the FAA](#the-files-of-the-faa). It rejects anything else. `document.version` is the version of the types: `"5.2"`, or `"5.1.1"` for both of the
 others. Compare it to get the types of one version. What the versions have in common needs
 no comparison, as above. `detectAixmVersion(xml, adapter)` tells what the document itself is.
 
@@ -81,6 +81,33 @@ for await (const { version, message } of parseAixmStream(response.body ?? [], sa
   characters.
 - All options of `parseAixm` work too. An error comes with the piece that it is in, after the pieces before it.
 
+## The files of the FAA
+
+The FAA publishes AIXM 5.1 in `aixm5.1.zip` of its NASR subscription, with a message of its own: a
+`<faa:SubscriberFile>` with `<faa:Member>`. `parseAixm` and `parseAixmStream` read it as an
+`<AIXMBasicMessage>` with `hasMember`, into the types of 5.1.1:
+
+```ts
+import { createReadStream } from "node:fs";
+
+import { parseAixmStream } from "@aixm-ts/parser";
+import { saxAdapter } from "@xmlez/adapter-sax";
+
+for await (const { message } of parseAixmStream(createReadStream("NAV_AIXM.xml"), saxAdapter)) {
+  console.log(message.hasMember.length);
+}
+```
+
+- **Use `parseAixmStream`,** at least for `APT_AIXM.xml`: it has more than 700 MB, which is too long for
+  one string.
+- **The features have no `identifier`,** only an `id`, and link to each other by paths to it. `indexFeatures`
+  follows them. Some lead to features that are not in the file.
+- **What is left out:** the attributes of the message, such as `validFrom`, the extensions of the FAA, and a
+  few elements that AIXM 5.1 does not have, such as `typePcnPcr`. `onReport` tells of all of them.
+- **The names are those of an ordinary message,** also in the paths of errors and reports:
+  `/AIXMBasicMessage/hasMember[0]`. `buildAixm` writes such a message, of AIXM 5.1.1.
+- The entry point for AIXM 5.1.1 only does not read these files.
+
 ## In the browser
 
 Use `saxAdapter` of `@xmlez/adapter-sax` in a web page or a web worker, as above.
@@ -118,6 +145,9 @@ for (const { AbstractAIXMFeature: feature } of document.message.hasMember) {
 - **`find`** returns a list. It is empty when the feature is not in the message, and has
   several entries when several members have time slices of the feature. `timeSlicesAt`
   takes such a list too.
+- **Links to a `gml:id`** are followed too: `#RWY_1`, and a path such as
+  `#/m:AIXMBasicMessage/m:hasMember/aixm:Runway[@gml:id='RWY_1']`. `gmlIdOf` gives the
+  `gml:id` of such a link, to follow it yourself. It is of one file only.
 
 Both work with the messages of every version, from `parseAixm` or an entry point for one
 version.

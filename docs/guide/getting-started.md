@@ -49,7 +49,8 @@ import { chartRoles, chartStyle, chartSymbol } from "@aixm-ts/symbols";
 
 const roles = chartRoles(geojson.features.map(({ properties }) => properties));
 for (const { geometry, properties } of geojson.features) {
-  const role = roles.get(properties["@identifier"]?.toLowerCase() ?? "") ?? {};
+  const key = properties["@identifier"]?.toLowerCase() ?? `#${properties["@id"]}`;
+  const role = roles.get(key) ?? {};
   if (geometry?.type !== "Point") {
     console.log(chartStyle(properties)?.label);
   } else if (!role.isEquipment) {

@@ -2,6 +2,7 @@ import { type XmlAdapter, XmlDataError, type XmlReadOptions } from "@xmlez/adapt
 
 import type { AixmDocument } from "../types.js";
 import { aixm51Namespaces } from "./aixm51-namespaces.js";
+import { ordinaryMessage } from "./faa-message.js";
 import { parseAIXMBasicMessage } from "./parse-message511.js";
 import { parseAIXMBasicMessage as parseAIXMBasicMessage52 } from "./parse-message52.js";
 import { rootName, versionOf } from "./version.js";
@@ -16,6 +17,11 @@ function withAixm51(aliases: XmlReadOptions["namespaceAliases"] = {}): Record<st
  * Parses an AIXM message, an `<AIXMBasicMessage>`, as the version it is. AIXM 5.2
  * is read into its own types. AIXM 5.1.1 and 5.1 are both read into those of
  * 5.1.1, which has all of 5.1.
+ *
+ * The files of the FAA, in the AIXM 5.1 of its NASR subscription, have a message of their own,
+ * a `<faa:SubscriberFile>`. It is read as an `<AIXMBasicMessage>`, and its `<faa:Member>`
+ * as `hasMember`. The paths in errors and reports have these names too. Its attributes, such as
+ * `validFrom`, are left out, and `onReport` tells of them.
  *
  * Extensions that the types do not know, and numbers, booleans and codes that are empty,
  * are left out, unless `options` say otherwise. **They are lost when the message is
@@ -61,7 +67,7 @@ export function parseAixm(
     );
   }
   const parsed: XmlAdapter = {
-    parse: () => document,
+    parse: () => ordinaryMessage(document, root),
     serialize: (value) => adapter.serialize(value),
   };
   if (version === "5.2") {

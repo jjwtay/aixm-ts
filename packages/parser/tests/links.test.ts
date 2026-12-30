@@ -1,7 +1,7 @@
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { type AixmFeature, indexFeatures, parseAixm } from "../src/index.js";
+import { type AixmFeature, gmlIdOf, indexFeatures, parseAixm } from "../src/index.js";
 import { readFixture } from "./fixtures.js";
 import { airportsOf, airportXml, from, messageOf, OPEN, period } from "./messages.js";
 
@@ -22,6 +22,7 @@ describe("indexFeatures", () => {
     ["the gml:id without a #", `uuid.${A}`],
     ["a URN with a dot", `urn:uuid.${A}`],
     ["a URN of the gml:id", `urn:uuid:uuid.${A}`],
+    ["a path to the gml:id", `#/m:AIXMBasicMessage/m:hasMember/aixm:X[@gml:id='uuid.${A}']`],
   ])("finds a feature by %s", (_, link) => {
     expect(index.find(link)).toEqual([a]);
   });
@@ -62,5 +63,35 @@ describe("indexFeatures", () => {
     const found = indexFeatures(read).find("urn:uuid:127672b9-9521-4418-9fb4-81b623ac8c6f");
     expect(found.map(({ kind }) => kind)).toEqual(["Event"]);
     expectTypeOf(found).toEqualTypeOf<readonly AixmFeature[]>();
+  });
+});
+
+describe("gmlIdOf", () => {
+  const path = "#/faa:SubscriberFile/faa:Member/aixm:Runway";
+
+  it.each([
+    ["#", "#RWY_1", "RWY_1"],
+    ["a path", `${path}[@gml:id='RWY_1']`, "RWY_1"],
+    ["an encoded path", `${path}%5B@gml:id='RWY_1'%5D`, "RWY_1"],
+    ["a path with spaces", `${path}%5B@gml:id ='RWY_1'%5D`, "RWY_1"],
+    ["a path that is all encoded", `${path}%5b%40gml%3Aid%20%3D%20%22RWY_1%22%5d`, "RWY_1"],
+    ["a path with one element", "#/aixm:Runway[@gml:id='RWY_1']", "RWY_1"],
+  ])("finds it after %s", (_, link, id) => {
+    expect(gmlIdOf(link)).toBe(id);
+    expect(gmlIdOf({ href: link })).toBe(id);
+  });
+
+  it.each([
+    ["a UUID", `urn:uuid:${A}`],
+    ["another document", "http://example.com/features#RWY_1"],
+    ["a path without an id", path],
+    ["a path to something in a feature", `${path}[@gml:id='RWY_1']/aixm:timeSlice`],
+    ["a path by another attribute", `${path}[@id='RWY_1']`],
+    ["a path that is encoded wrongly", `${path}%5B@gml:id='100%'%5D`],
+    ["a property without a link", {}],
+    ["no property", undefined],
+  ])("finds none in %s", (_, link) => {
+    expect(gmlIdOf(link)).toBeUndefined();
+    expectTypeOf(gmlIdOf).returns.toEqualTypeOf<string | undefined>();
   });
 });

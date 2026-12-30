@@ -1,4 +1,5 @@
 /** Makes geometries of GML out of those of AIXM, so that `@gml-ts/geojson` can convert them. */
+import { gmlIdOf } from "@aixm-ts/parser/features";
 import { CoordinatesError, parseCoordinates } from "@gml-ts/parser";
 
 import { type ArcOptions, type Center, centerArcLine } from "./center-arcs.js";
@@ -51,7 +52,8 @@ const missingSrsName = () =>
 /** `geometry` as one of GML. `srsName` is for one that has none. */
 export function toGml(geometry: Shape, srsName: string | undefined, options: GmlOptions): Shape {
   function follow(href: string, state: State): Shape {
-    const target = href.startsWith("#") ? options.find(href.slice(1)) : undefined;
+    const id = gmlIdOf(href);
+    const target = id === undefined ? undefined : options.find(id);
     const holder = HOLDER_OF.get(gmlKind(String(target?.shape.kind)));
     if (target === undefined || holder === undefined) {
       throw new CoordinatesError(`there is no geometry "${href}" in the message`);
