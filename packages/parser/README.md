@@ -274,8 +274,10 @@ const document = parseAixm(xml, fastXmlParserAdapter, {
 });
 ```
 
-This can leave out a whole feature because of one value, so look at the reports.
-`errors: "ignore"` reads the same without making them.
+This can leave out a whole feature because of one value, so look at the reports. Their
+`reason` tells what is wrong with the file, such as `invalid`, from what is only not known,
+such as `unknownElement` for the extension of a vendor. `errors: "ignore"` reads the same
+without making them.
 
 ## Extensions
 
