@@ -3,12 +3,15 @@ import type { XmlReadReport } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { aixm51Namespaces, parseAIXMBasicMessage } from "../src/aixm511.js";
+import { aixm51Namespaces, parseAIXMBasicMessage, parseMultiCurve } from "../src/aixm511.js";
 import { readFixture } from "./fixtures.js";
 
 function kindsOf(message: AIXMBasicMessage): (string | undefined)[] {
   return message.hasMember.map((member) => member.AbstractAIXMFeature?.kind);
 }
+
+const segment = (name: string, positions: string) =>
+  `<gml:${name}><gml:posList>${positions}</gml:posList></gml:${name}>`;
 
 describe("parseAIXMBasicMessage", () => {
   it("reads the events of a digital NOTAM", () => {
@@ -99,10 +102,27 @@ describe("parseAIXMBasicMessage", () => {
       );
       expect(slice?.AirspaceTimeSlice.type?.value).toBe("R");
       expect(slice?.AirspaceTimeSlice.extension).toBeUndefined();
-      expect(reports.map(({ path }) => path)).toContainEqual(
-        expect.stringMatching(/AirspaceTimeSlice\/extension\[0\]$/),
+      // A valid extension is no error of the file, so nothing is `invalid`.
+      expect(reports.filter(({ reason }) => reason === "invalid")).toEqual([]);
+      expect(reports).toContainEqual(
+        expect.objectContaining({
+          reason: "unknownElement",
+          path: expect.stringMatching(/AirspaceTimeSlice\/extension\[0\]\/\w+$/),
+        }),
       );
     });
+  });
+
+  it("counts the segments of a curve by their name in the path of an error", () => {
+    const xml = `<gml:MultiCurve xmlns:gml="http://www.opengis.net/gml/3.2" gml:id="m">
+      <gml:curveMember><gml:Curve gml:id="c"><gml:segments>
+        ${segment("GeodesicString", "52 -32 52 -31")}
+        ${segment("LineStringSegment", "52 -31 53 -31")}
+        ${segment("GeodesicString", "53 -31 north")}
+      </gml:segments></gml:Curve></gml:curveMember></gml:MultiCurve>`;
+    expect(() => parseMultiCurve(xml, adapter)).toThrow(
+      /\/Curve\/segments\/GeodesicString\[1\]\/posList/,
+    );
   });
 
   it("types the properties of a feature by its kind", () => {

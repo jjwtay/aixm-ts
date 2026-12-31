@@ -61,6 +61,19 @@ describe.each<[string, Read, (xml: string) => string]>([
     expect(paths).toEqual([expect.stringMatching(/\/extension\[0\]\/Extra$/)]);
   });
 
+  it("tells it in the same way with errors: report", () => {
+    const xml = version(airportWith(extension(VENDOR)));
+    const reportsWith = (options: XmlReadOptions) => {
+      const reports: XmlReadReport[] = [];
+      parse(xml, adapter, { ...options, onReport: (report) => reports.push(report) });
+      return reports;
+    };
+    expect(reportsWith({ errors: "report" })).toEqual(reportsWith({}));
+    expect(reportsWith({ errors: "report" }).map(({ reason }) => reason)).toEqual([
+      "unknownElement",
+    ]);
+  });
+
   it("reads it without onReport too", () => {
     expect(sliceOf(parse(version(airportWith(extension(VENDOR))), adapter))?.name?.value).toBe(
       "DONLON",
